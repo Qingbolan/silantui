@@ -1,0 +1,91 @@
+#include <iostream>
+#include <silantui/silantui.hpp>
+#include <thread>
+using namespace silantui;
+#define CHECK(cond)                                                                                \
+  do {                                                                                             \
+    if (!(cond)) {                                                                                 \
+      std::cerr << "C++ failed on line " << __LINE__ << '\n';                                      \
+      return 1;                                                                                    \
+    }                                                                                              \
+  } while (0)
+
+int main(int argc, char **argv) {
+  CHECK(argc == 3);
+  if (std::string(argv[2]) == "resume") {
+    auto log = ModernLogger::resume(argv[1]);
+    CHECK(log.current_section() == "Evaluation pipeline" && log.step_number() == 1);
+    CHECK(log.name() == "evaluation" && !log.log_path().empty());
+    auto task = log.resume_progress();
+    CHECK(task && task->total() == 8 && task->completed() == 3);
+    task->advance(5);
+    task->stop();
+    CHECK(!log.resume_progress());
+    return 0;
+  }
+  auto opt = defaults();
+  opt.log_file = argv[1];
+  ModernLogger log("evaluation", opt);
+  if (std::string(argv[2]) == "live") {
+    ProgressGroups g("Encode", {{"A", 200}, {"B", 200}});
+    auto p = log.progress(400, g);
+    auto run = [&](const char *name) {
+      for (int i = 0; i < 200; ++i) {
+        g.advance(name, 5);
+        p.advance();
+        if (i == 99)
+          log.info("Halfway");
+      }
+    };
+    std::thread first(run, "A"), second(run, "B");
+    first.join();
+    second.join();
+    CHECK(p.finished() && std::get<2>(p.groups()->counts().at(0)) == 1000);
+    p.refresh();
+    std::cout << std::flush;
+    std::string line;
+    std::getline(std::cin, line);
+    return 0;
+  }
+  CHECK(version() == argv[2]);
+  log.banner("GemBench", "Evaluation", "Offline");
+  log.metadata({{"Workers", "2"}, {"Model", "MiniLM"}});
+  log.section("Evaluation pipeline");
+  log.step("Encode");
+  log.info("Ready");
+  {
+    ProgressGroups g("Encode", {{"A", 2}, {"B", 1}}, "items", "Tokens");
+    auto p = log.progress(3, g);
+    try {
+      (void)log.progress();
+      return 1;
+    } catch (const std::runtime_error &) {
+    }
+    g.advance("A", 4);
+    p.advance();
+    log.warning("One retry");
+    g.advance("B", 5);
+    p.advance();
+    g.advance("A", 6);
+    p.advance();
+    CHECK(p.finished());
+  }
+  auto t = log.table("Results");
+  t.add_column("Name");
+  t.add_column("Score");
+  t.add_row("MiniLM", "99");
+  log.print(t);
+  {
+    auto stream = log.stream();
+    stream.update_text("<product>OK</product>", 1.5);
+  }
+  log.success("Done");
+  {
+    auto tmp = log.tmp_progress(1, "Temporary");
+    tmp.advance();
+  }
+  auto task = log.progress_bar(8, "Score");
+  task.update(3);
+  task.checkpoint();
+  return 0;
+}

@@ -1,0 +1,15 @@
+[package]
+name = "silantui-ffi"
+version.workspace = true
+edition = "2024"
+publish = false
+license = "MIT"
+description = "C ABI for the SilanTUI Rust logger"
+
+[lib]
+name = "silantui_native"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+silantui = { path = ".." }
+crossterm = "0.29"

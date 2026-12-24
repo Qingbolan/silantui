@@ -310,26 +310,7 @@ impl Console {
             width: width.clamp(1, 65535),
             color: self.force_terminal == Some(true) || std::env::var_os("NO_COLOR").is_none(),
         };
-        let mut frame = state.render_in(s, height);
-        let remaining = height.saturating_sub(frame.lines().count() + 2);
-        let tail = if state.groups.is_some() && remaining >= 2 && frame.contains('\n') {
-            frame += &format!("\n\n{}", LogLayout::new(s).heading("Activity"));
-            remaining.min(6)
-        } else {
-            0
-        };
-        let out = if state.stopped() {
-            self.region.lock().unwrap().finish(if state.transient {
-                String::new()
-            } else {
-                frame
-            })
-        } else {
-            self.region
-                .lock()
-                .unwrap()
-                .resize(s.width, height, frame, tail)
-        };
+        let out = self.region.lock().unwrap().progress(state, s, height);
         self.write(py, &out)
     }
     pub fn live(&self, py: Python<'_>, text: String) -> PyResult<()> {

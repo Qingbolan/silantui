@@ -35,9 +35,12 @@ jobs:
         run: |
           receipt=$(python scripts/version.py receipt)
           version=$(jq -r .version <<< "$receipt")
-          if [[ "$PUBLISH" == true && "$GITHUB_REF" != "refs/tags/v$version" ]]; then
-            echo "Run the publication workflow from v$version"
-            exit 1
+          if [[ "$PUBLISH" == true || "$GITHUB_REF_TYPE" == tag ]]; then
+            python scripts/version.py check
+            test "$GITHUB_REF" = "refs/tags/v$version" || {
+              echo "Expected v$version"
+              exit 1
+            }
           fi
           echo "receipt=$receipt" >> "$GITHUB_OUTPUT"
 
@@ -88,6 +91,19 @@ jobs:
       - name: Test the installed package and downstream CI script outside the checkout
         working-directory: ${{ runner.temp }}
         run: python -m pytest -q --import-mode=importlib "${{ github.workspace }}/tests"
+      - name: Build C and C++ SDK with static and shared libraries
+        run: python scripts/native.py sdk
+      - name: Compare external C and C++ consumers with the installed Python wheel
+        shell: bash
+        run: |
+          cmake -S native/tests -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/sdk" -DPython3_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')"
+          cmake --build build/consumer --config Release
+          ctest --test-dir build/consumer -C Release --output-on-failure
+      - uses: actions/upload-artifact@v6
+        with:
+          name: native-${{ matrix.os }}
+          path: sdk/
+          if-no-files-found: error
       - name: Build the source distribution once
         if: matrix.os == 'ubuntu-latest'
         run: maturin sdist -o dist

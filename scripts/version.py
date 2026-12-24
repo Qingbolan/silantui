@@ -21,22 +21,30 @@ def resolve():
         build = json.loads(receipt)
         if build["commit"] != head:
             raise SystemExit("Tide receipt belongs to a different commit")
-        version = build["version"]
+        coordinate = build["tide"]
     else:
         if command("git", "rev-parse", "--is-shallow-repository") != "false":
             raise SystemExit("Tide requires the complete history and release tags")
         if command("tide", "--version") != "tide 1.0.0":
             raise SystemExit("Install Tide 1.0.0 as described in VERSIONING.md")
-        version = command("tide", "mark", "--local-only")
-    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
-        raise SystemExit(f"Invalid Tide coordinate {version!r}")
-    return {"version": version, "commit": head}
+        coordinate = command("tide", "mark", "--local-only")
+    releases = json.loads((ROOT / "scripts/releases.json").read_text(encoding="utf-8"))
+    version = releases.get(coordinate, coordinate)
+    for value in (coordinate, version):
+        if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", value):
+            raise SystemExit(f"Invalid version {value!r}")
+    if receipt and build["version"] != version:
+        raise SystemExit("Tide receipt and release map disagree")
+    return {"tide": coordinate, "version": version, "commit": head}
 
 
 def project(version, check):
     fields = {
         "Cargo.toml": (r'(?m)^(\[workspace\.package\]\nversion = )"[^"]+"', 1),
-        "Cargo.lock": (r'(?m)^(name = "silantui(?:-python)?"\nversion = )"[^"]+"', 2),
+        "Cargo.lock": (
+            r'(?m)^(name = "silantui(?:-python|-ffi)?"\nversion = )"[^"]+"',
+            3,
+        ),
         "resources/config.json": (r'(?m)^(    "version": )"[^"]+"', 1),
     }
     changes = {}

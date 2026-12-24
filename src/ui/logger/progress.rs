@@ -3,6 +3,7 @@ use super::{
 };
 use std::{
     io::{self, Write},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -42,6 +43,14 @@ impl ProgressState {
             elapsed_before: Duration::ZERO,
             groups: None,
         }
+    }
+    pub fn grouped(total: u64, groups: ProgressGroups) -> Result<Self, &'static str> {
+        if total != groups.total() {
+            return Err("Group sizes must add up to the task total");
+        }
+        let mut task = Self::new(total, &groups.title, false);
+        task.groups = Some(groups);
+        Ok(task)
     }
     pub fn start(&mut self) {
         if matches!(self.clock, Clock::Idle) {
@@ -141,6 +150,41 @@ pub(super) fn clock(t: u64) -> String {
     }
 }
 
+/// The language bindings share the same partial-update and checkpoint rules.
+#[derive(Default)]
+pub struct ProgressUpdate {
+    pub completed: Option<u64>,
+    pub advance: u64,
+    pub total: Option<u64>,
+    pub description: Option<String>,
+}
+impl ProgressUpdate {
+    pub fn apply(
+        self,
+        state: &mut ProgressState,
+        journal: &mut super::ProgressJournal,
+        ticker: Option<&ProgressTicker>,
+    ) -> io::Result<()> {
+        if state.stopped() {
+            return Ok(());
+        }
+        if let Some(total) = self.total {
+            state.total = total
+        }
+        if let Some(name) = self.description {
+            state.description = name
+        }
+        state.update(self.completed, self.advance);
+        if state.running() {
+            journal.update(state, false)?
+        }
+        if let Some(ticker) = ticker {
+            ticker.update(state)
+        }
+        Ok(())
+    }
+}
+
 pub struct Progress<'a, W: Write> {
     pub(super) logger: &'a mut ModernLogger<W>,
     pub(super) state: ProgressState,
@@ -199,5 +243,49 @@ impl<W: Write> Progress<'_, W> {
 impl<W: Write> Drop for Progress<'_, W> {
     fn drop(&mut self) {
         let _ = self.finish();
+    }
+}
+
+/// A terminal-only refresh loop. Stop it before committing the final frame.
+pub struct ProgressTicker {
+    state: Arc<std::sync::Mutex<ProgressState>>,
+    cancel: std::sync::mpsc::Sender<()>,
+    thread: std::thread::JoinHandle<()>,
+}
+impl ProgressTicker {
+    pub fn start(
+        initial: ProgressState,
+        mut draw: impl FnMut(&std::sync::Mutex<ProgressState>) -> bool + Send + 'static,
+    ) -> std::io::Result<Self> {
+        use std::sync::mpsc;
+        let state = Arc::new(std::sync::Mutex::new(initial));
+        let snapshot = state.clone();
+        let (cancel, rx) = mpsc::channel();
+        let thread = std::thread::Builder::new()
+            .name("silantui-progress".into())
+            .spawn(move || {
+                while let Err(mpsc::RecvTimeoutError::Timeout) =
+                    rx.recv_timeout(ProgressState::REFRESH_INTERVAL)
+                {
+                    if !draw(&snapshot) {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self {
+            state,
+            cancel,
+            thread,
+        })
+    }
+    pub fn update(&self, state: &ProgressState) {
+        let mut snapshot = self.state.lock().unwrap();
+        snapshot.completed = state.completed;
+        snapshot.total = state.total;
+        snapshot.description.clone_from(&state.description);
+    }
+    pub fn stop(self) {
+        drop(self.cancel);
+        let _ = self.thread.join();
     }
 }

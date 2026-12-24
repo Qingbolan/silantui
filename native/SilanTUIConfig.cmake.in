@@ -1,0 +1,22 @@
+if(TARGET SilanTUI::silantui)
+  return()
+endif()
+get_filename_component(_st_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+add_library(SilanTUI::shared SHARED IMPORTED)
+add_library(SilanTUI::static STATIC IMPORTED)
+foreach(_type shared static)
+  set_target_properties(SilanTUI::${_type} PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "${_st_prefix}/include")
+endforeach()
+set_target_properties(SilanTUI::shared PROPERTIES
+  IMPORTED_LOCATION "${_st_prefix}/@SHARED@")
+if(WIN32)
+  set_target_properties(SilanTUI::shared PROPERTIES
+    IMPORTED_IMPLIB "${_st_prefix}/lib/silantui_native.dll.lib")
+endif()
+set_target_properties(SilanTUI::static PROPERTIES
+  IMPORTED_LOCATION "${_st_prefix}/@STATIC@"
+  INTERFACE_LINK_LIBRARIES "@LIBS@")
+add_library(SilanTUI::silantui INTERFACE IMPORTED)
+set_target_properties(SilanTUI::silantui PROPERTIES INTERFACE_LINK_LIBRARIES SilanTUI::shared)
+unset(_st_prefix)

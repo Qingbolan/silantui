@@ -1,18 +1,22 @@
-# SilanTUI for Python, Rust and CI
+# SilanTUI for Python, Rust, C, C++ and CI
 
 SilanTUI is a Rust terminal toolkit. Python applications import `ModernLogger` from `silantui`. The Python wheel contains a PyO3 extension and has no runtime package dependencies. Use it for batch logs, GEM-Bench evaluations, CLI progress bars, per-worker counters and resumable transcripts.
 
 [Repository](https://github.com/Qingbolan/silantui) · [PyPI](https://pypi.org/project/silantui/) · [Agent skill](SKU/silantui/SKILL.md) · [CI example](examples/ci_check.py) · [Rust example](examples/benchmark.rs)
+
+## How do I link C or C++?
+
+Download a [platform SDK](README.md#native-sdk) and use `find_package(SilanTUI 1.1 CONFIG REQUIRED)`. Link `SilanTUI::static` or `SilanTUI::silantui`. See [the API mapping](docs/NATIVE.md) and the [C](native/tests/job.c) and [C++](native/tests/job.cpp) consumers. Both use the Rust logger directly.
 
 ## How do I add logging to another repository?
 
 Install a matching wheel in the application's own environment. For local development, supply the path to a directory of built wheels.
 
 ```sh
-python -m pip install --no-index --find-links /path/to/silantui/dist --only-binary=:all: silantui==1.0.0
+python -m pip install --no-index --find-links /path/to/silantui/dist --only-binary=:all: silantui==1.1.0
 ```
 
-Once published, use `silantui==1.0.0` in the application lockfile or `silantui>=1,<2` as a library requirement. Verify the selected interpreter with `python -c "import silantui; print(silantui.__version__, silantui.__file__)"`. A matching wheel needs neither Rust nor Tide on the consumer machine.
+Once published, use `silantui==1.1.0` in the application lockfile or `silantui>=1,<2` as a library requirement. Verify the selected interpreter with `python -c "import silantui; print(silantui.__version__, silantui.__file__)"`. A matching wheel needs neither Rust nor Tide on the consumer machine.
 
 ## How do I extend ModernLogger?
 

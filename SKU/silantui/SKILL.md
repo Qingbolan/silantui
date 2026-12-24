@@ -1,6 +1,6 @@
 ---
 name: silantui
-description: Add SilanTUI 1.x ModernLogger to a Python CLI, CI job or GEM-Bench worker. Use for native Rust logging through PyO3, numbered steps, concurrent progress groups, terminal output and checkpoint recovery.
+description: Add SilanTUI 1.x ModernLogger to a Python, C or C++ CLI, CI job or GEM-Bench worker. Use for native Rust logging through PyO3, numbered steps, concurrent progress groups, terminal output and checkpoint recovery.
 ---
 
 # Integrate SilanTUI
@@ -9,7 +9,9 @@ Identify the command entry point, its unit of work, who owns stdout and how fail
 
 ## Choose the package
 
-Use the project's Python environment and lock a compatible `silantui>=1,<2` wheel. Check the loaded version and location with `python -c "import silantui as s; print(s.__version__, s.__file__)"`. For an unpublished build install the matching local wheel. Older 0.2 releases have different dependencies and APIs.
+For C11 or C++17, get the matching native SDK from GitHub Releases. Use the [CMake example](../../README.md#native-sdk) and [logger API mapping](../../docs/NATIVE.md). C uses explicit start, stop and free calls. C++ scopes own their progress automatically. Share a grouped task across workers.
+
+For Python, use the project's Python environment and lock a compatible `silantui>=1,<2` wheel. Check the loaded version and location with `python -c "import silantui as s; print(s.__version__, s.__file__)"`. For an unpublished build install the matching local wheel. Older 0.2 releases have different dependencies and APIs.
 
 ## Instrument one job
 

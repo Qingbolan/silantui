@@ -1,0 +1,63 @@
+# ModernLogger for C and C++
+
+[Download an SDK and build a first program](../README.md#native-sdk). The C ABI owns the boundary to Rust. The C++17 header adds move-only handles, scope-based cleanup and exceptions. The native SDK covers the logger. Full-screen Ratatui widgets use the Rust API.
+
+## Choose an operation
+
+| Python | C++17 | C |
+| --- | --- | --- |
+| `ModernLogger(name)` | `ModernLogger log(name)` | `silantui_defaults`, `silantui_logger_new` |
+| `banner`, `metadata`, `section`, `step` | Same method names | `silantui_banner`, `silantui_metadata`, `silantui_section`, `silantui_step` |
+| `info`, `debug`, `warning`, `error`, `critical`, `exception` | Same method names | Prefix each name with `silantui_` |
+| `stage`, `highlight`, `success`, `gradient_text`, `info_panel`, `error_box`, `file_saved`, `print` | Same method names | Prefix each name with `silantui_` |
+| `table`, `add_column`, `add_row`, `print(table)` | Same method names | `silantui_table`, `silantui_add_column`, `silantui_add_row`, `silantui_print_table` |
+| `progress`, `progress_bar`, `tmp_progress` | Scope starts and stops the bar | Create a task with the corresponding `silantui_` function, call `silantui_progress_start`, then `silantui_progress_stop` |
+| `progress.advance(task, n)` | `progress.advance(n)` | `silantui_advance(task, n)` |
+| `progress.update(task, completed=3)` | `progress.update(3)` | `silantui_update(task, &done, 0, NULL, NULL, 1)` |
+| `progress.tasks[task]` | `progress.state()`, `progress.description()` | `silantui_progress_state`, `silantui_progress_description` |
+| `ProgressGroups`, `progress(total, groups)` | Same names | `silantui_groups_new`, `silantui_group_progress` |
+| `groups.advance(name, metric)`, `groups.counts` | `groups.advance(name, metric)`, `groups.counts()` | `silantui_groups_advance`, `silantui_groups_count` |
+| `stream`, `update_text` | `stream`, `update_text` | `silantui_stream`, `silantui_update_text`, `silantui_stream_stop` |
+| `ModernLogger.resume(path)`, `resume_progress()` | `ModernLogger::resume(path)`, `resume_progress()` | `silantui_resume`, `silantui_resume_progress` |
+
+Pass formatted UTF-8 strings without embedded NULs. Python's format arguments, stack inspection, traceback capture and custom Python file objects belong to the Python adapter. Supply your own exception text in C or pass a caught `std::exception` to C++. Use `to_stderr = 1` to keep stdout available for JSON.
+
+## Ownership and errors
+
+Initialize options with `silantui_defaults()` or `silantui::defaults()`. Options borrow strings through construction. In C, release every owned handle exactly once with its matching free function. Loggers, groups and tasks can be shared among workers. Join workers before releasing their handles. Tasks retain the writer and group counters. Getter strings are thread-local, so copy a result before calling another string getter.
+
+C status calls return 0 on success and -1 on failure. Constructors return NULL on failure. Check `silantui_last_error()` immediately on the same thread. C++ reports failures as `std::runtime_error`. Explicitly call `stop()` to check for final write failures. Destructors perform best-effort cleanup.
+
+Use one active progress display or stream per logger. Show parallel jobs with one grouped task. Its total must equal the sum of group sizes. One completed item advances both its group and the overall task. The group value adds a measurement such as tokens, bytes or records. See [concurrent workers](../native/tests/job.cpp) and the [C lifecycle](../native/tests/job.c).
+
+## Resume across languages
+
+The [checkpoint format](LOGGER.md#save-and-resume-a-run) is shared. To finish a simple counter left by Python, keep both the transcript and its adjacent state file.
+
+```cpp
+auto log = silantui::ModernLogger::resume("evaluation.log");
+if (auto pending = log.resume_progress()) {
+    auto remaining = pending->total() - pending->completed();
+    // Reconcile completed item IDs with your job's own storage first.
+    for (uint64_t i = 0; i < remaining; ++i) {
+        // Process one outstanding item here.
+        pending->advance();
+    }
+    pending->stop();
+}
+```
+
+For grouped work, use `pending->groups()` to access the recovered counters. In C, `silantui_resume_progress` succeeds with a NULL output when no task is pending. Start a recovered C task explicitly. Set `persist = 0` for disposable runs. Progress on a pipe produces a single final summary and transient tasks stay silent.
+
+## Build and verify locally
+
+Run these commands from the repository root after installing the matching Python wheel or using `maturin develop --locked`. The parity tests use Python 3.12.
+
+```sh
+python scripts/native.py target/sdk
+cmake -S native/tests -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/target/sdk" -DPython3_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')"
+cmake --build build/consumer --config Release
+ctest --test-dir build/consumer -C Release --output-on-failure
+```
+
+The SDK uses the host Rust target and system libraries. Build locally on older Linux distributions if their glibc predates the release runner. The manylinux wheel compatibility tags apply only to Python.

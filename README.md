@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <strong>Live progress, readable logs, and interactive terminals for Python and Rust.</strong><br>
+  <strong>Live progress and readable logs for Python, Rust, C and C++.</strong><br>
   Follow parallel jobs in one terminal. Keep a clean transcript in CI.
 </p>
 
@@ -17,6 +17,7 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="#parallel-jobs">Parallel jobs</a> ·
+  <a href="#native-sdk">C &amp; C++</a> ·
   <a href="#rust">Rust</a> ·
   <a href="#interactive-cli">CLI</a> ·
   <a href="#coding-agents">Coding agents</a> ·
@@ -36,15 +37,16 @@
 SilanTUI keeps live counters and worker messages together. In the run above, one response was too short to score. The warning stays visible while the other workers finish. The final table accounts for all 399 eligible responses.
 
 - **Python** — Import a subclassable `ModernLogger`. PyO3 connects it to the Rust renderer. Wheels have zero Python runtime dependencies.
+- **C and C++** — Link a prebuilt native SDK with CMake. Share group counters, transcripts and checkpoints with Python.
 - **Rust** — Write to a terminal or any `std::io::Write` sink. Compose tables, menus, forms and dashboards with Ratatui.
 - **CI** — Redirect stdout to get one final progress summary. Temporary progress disappears. Keep a transcript and checkpoint when a run spans processes.
 
 ## Quickstart
 
-Install the [1.0.0 release](https://github.com/Qingbolan/silantui/releases/tag/v1.0.0) in a fresh Python environment. Pip picks the matching wheel for CPython 3.8+ on Linux or macOS (x86-64 and Arm64) and Windows (x86-64). No Rust toolchain or GitHub CLI is needed.
+Install the [1.1.0 release](https://github.com/Qingbolan/silantui/releases/tag/v1.1.0) in a fresh Python environment. Pip picks the matching wheel for CPython 3.8+ on Linux or macOS (x86-64 and Arm64) and Windows (x86-64). No Rust toolchain or GitHub CLI is needed.
 
 ```sh
-python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.0.0 silantui==1.0.0
+python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.1.0 silantui==1.1.0
 ```
 
 <details>
@@ -53,14 +55,14 @@ python -m pip install --no-index --find-links https://github.com/Qingbolan/silan
 Download a compatible wheel from [Releases](https://github.com/Qingbolan/silantui/releases) or use the GitHub CLI to let pip select it locally.
 
 ```sh
-gh release download v1.0.0 -R Qingbolan/silantui -p '*.whl' -D wheels
-python -m pip install --no-index --find-links wheels silantui==1.0.0
+gh release download v1.1.0 -R Qingbolan/silantui -p '*.whl' -D wheels
+python -m pip install --no-index --find-links wheels silantui==1.1.0
 ```
 
 With Git and stable Rust installed, build the tagged source directly.
 
 ```sh
-python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.0.0"
+python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.1.0"
 ```
 
 </details>
@@ -144,9 +146,90 @@ The checkpoint restores counters and elapsed time. Save completed item IDs and r
 
 For disposable CI jobs use `persist=False`. An error message leaves the process exit status unchanged. The [CI example](examples/ci_check.py) validates JSON files and exits with status 1 on failure.
 
+## Native SDK
+
+Use the same Rust renderer from C11 or C++17. The SDK includes both headers, a shared library, a static library and a relocatable CMake package. Applications using the SDK run without Python or a Rust toolchain.
+
+| Download 1.1.0 | x86-64 | Arm64 |
+| --- | --- | --- |
+| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-linux-arm64.zip) |
+| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-macos-arm64.zip) |
+| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-windows-x86_64.zip) | — |
+
+Extract the ZIP into `sdk/` beside your `CMakeLists.txt`. This example links the static library so you can run the executable on its own.
+
+```cmake
+cmake_minimum_required(VERSION 3.18)
+project(batch LANGUAGES CXX)
+find_package(SilanTUI 1.1 CONFIG REQUIRED)
+add_executable(batch main.cpp)
+target_compile_features(batch PRIVATE cxx_std_17)
+target_link_libraries(batch PRIVATE SilanTUI::static)
+```
+
+### C++17
+
+Save this as `main.cpp`. A progress object starts on construction and stops at the end of its scope. A worker can log a warning while the bars are active.
+
+```cpp
+#include <silantui/silantui.hpp>
+
+int main() {
+    silantui::ModernLogger log("evaluation");
+    log.section("Evaluation pipeline");
+    log.step("Encode responses");
+    silantui::ProgressGroups groups("Encode", {{"A", 2}, {"B", 1}}, "items", "Tokens");
+    {
+        auto progress = log.progress(3, groups);
+        for (auto worker : {"A", "B", "A"}) {
+            groups.advance(worker, 12);
+            progress.advance();
+        }
+    }
+    log.success("Evaluation complete");
+}
+```
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$PWD/sdk"
+cmake --build build --config Release
+```
+
+Run `./build/batch` or `.\\build\\Release\\batch.exe` with Visual Studio. For dynamic linking use `SilanTUI::silantui` and deploy the shared library with the app. On Windows place `sdk/bin/silantui_native.dll` beside the executable.
+
+### C11
+
+Use `LANGUAGES C`, `main.c` and `c_std_11` in the same CMake project. The task handle identifies the counter, so each update takes just the handle and the increment.
+
+```c
+#include <silantui/silantui.h>
+#include <stdio.h>
+
+int main(void) {
+    silantui_logger *log = silantui_logger_new(NULL);
+    silantui_task *task = NULL;
+    int result = 1;
+    if (!log || silantui_section(log, "Evaluation pipeline") ||
+        silantui_step(log, "Encode responses")) goto done;
+    task = silantui_progress(log, 3, "Encode");
+    if (!task || silantui_progress_start(task)) goto done;
+    for (int i = 0; i < 3; ++i)
+        if (silantui_advance(task, 1)) goto done;
+    if (silantui_progress_stop(task) || silantui_success(log, "Evaluation complete")) goto done;
+    result = 0;
+done:
+    if (result) fprintf(stderr, "%s\n", silantui_last_error());
+    silantui_progress_free(task);
+    silantui_logger_free(log);
+    return result;
+}
+```
+
+See the [API mapping and recovery guide](docs/NATIVE.md), [C header](native/include/silantui/silantui.h) and [C++ header](native/include/silantui/silantui.hpp). The [consumer tests](native/tests) compare both link modes with an installed Python wheel, including logs saved on disk.
+
 ## Rust
 
-Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.0.0`. The standalone binary runs without Python.
+Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.1.0`. The standalone binary runs without Python.
 
 ```rust
 use silantui::{Level, ModernLogger};
@@ -185,6 +268,7 @@ Start with [agent.md](agent.md) for public APIs and [the SilanTUI skill](SKU/sil
 | --- | --- |
 | Replace a GEM-Bench import | [Python example](examples/benchmark.py) and [logger contract](tests/test_bindings.py) |
 | Report a CI failure | [CheckLogger](examples/ci_check.py) and [downstream test](tests/test_ci_consumer.py) |
+| Add C or C++ logging | [SDK guide](docs/NATIVE.md) and [consumer tests](native/tests) |
 | Build a dashboard | [Rust widgets](examples/dashboard.rs) and [Python components](docs/README.md) |
 | Package a release | [Tide and PyPI](VERSIONING.md) and [platform workflow](.github/workflows/platforms.yml) |
 

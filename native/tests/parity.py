@@ -1,0 +1,146 @@
+"""Exercise installed SDKs and the installed Python wheel from a consumer build."""
+
+import difflib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from silantui import ModernLogger, __version__
+from silantui.logging import ProgressGroups
+
+
+def reference(path):
+    log = ModernLogger("evaluation", log_file=path)
+    log.banner("GemBench", "Evaluation", "Offline")
+    log.metadata([("Workers", "2"), ("Model", "MiniLM")])
+    log.section("Evaluation pipeline")
+    log.step("Encode")
+    log.info("Ready")
+    groups = ProgressGroups("Encode", [("A", 2), ("B", 1)], metric="Tokens")
+    progress, task = log.progress(3, groups)
+    with progress:
+        groups.advance("A", 4)
+        progress.advance(task)
+        log.warning("One retry")
+        groups.advance("B", 5)
+        progress.advance(task)
+        groups.advance("A", 6)
+        progress.advance(task)
+    table = log.table("Results")
+    table.add_column("Name")
+    table.add_column("Score")
+    table.add_row("MiniLM", "99")
+    log.print(table)
+    with log.stream() as stream:
+        stream.update_text("<product>OK</product>", 1.5)
+    log.success("Done")
+    with log.progress_bar(1, "Temporary", transient=True) as (progress, task):
+        progress.advance(task)
+    with log.progress_bar(8, "Score") as (progress, task):
+        progress.update(task, completed=3)
+        progress.checkpoint()
+
+
+def normalized(raw):
+    text = raw.decode("utf-8").replace("\r\n", "\n")
+    assert "\x1b" not in text and "Temporary" not in text
+    text = re.sub(r"\d\d:\d\d(?::\d\d)?", "TIME", text)
+    return re.sub(r" +[0-9.]+/s +", " RATE ", text)
+
+
+def compare(expected, actual):
+    assert expected == actual, "".join(
+        difflib.unified_diff(expected.splitlines(True), actual.splitlines(True))
+    )
+
+
+def terminal(cpp, path):
+    import pty
+    import select
+    import termios
+    import time
+
+    master, slave = pty.openpty()
+    env = dict(os.environ, TERM="xterm-256color")
+    env.pop("NO_COLOR", None)
+
+    def until(needle):
+        data = b""
+        deadline = time.monotonic() + 8
+        while needle not in data:
+            if not select.select([master], [], [], max(0, deadline - time.monotonic()))[
+                0
+            ]:
+                raise AssertionError((needle, data[-500:]))
+            data += os.read(master, 65536)
+        return data
+
+    try:
+        termios.tcsetwinsize(slave, (25, 100))
+        with subprocess.Popen(
+            [cpp, path, "live"],
+            stdin=subprocess.PIPE,
+            stdout=slave,
+            env=env,
+            start_new_session=True,
+        ) as proc:
+            try:
+                data = until(b"400 / 400")
+                assert b"Activity" in data and b"Halfway" in data and b"\x1b[" in data
+                termios.tcsetwinsize(slave, (6, 31))
+                until(b"400/400")
+                termios.tcsetwinsize(slave, (25, 100))
+                until(b"Activity")
+                proc.stdin.close()
+                # Drain the PTY while the final frame is committed on exit.
+                deadline = time.monotonic() + 5
+                while proc.poll() is None:
+                    if time.monotonic() > deadline:
+                        raise AssertionError("Progress shutdown timed out")
+                    if select.select([master], [], [], 0.05)[0]:
+                        os.read(master, 65536)
+                assert proc.returncode == 0
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
+def test(root, c, cpp):
+    pylog = root / "python.log"
+    expected = normalized(subprocess.check_output([sys.executable, __file__, pylog]))
+    assert expected.count("3 / 3 items") == 1 and "3/8" in expected
+    for program in (c, cpp):
+        path = root / (Path(program).stem + ".log")
+        compare(
+            expected, normalized(subprocess.check_output([program, path, __version__]))
+        )
+        compare(normalized(pylog.read_bytes()), normalized(path.read_bytes()))
+        log = ModernLogger.resume(path)
+        assert log.name == "evaluation" and log.step_number == 1
+        progress, task = log.resume_progress()
+        with progress:
+            assert progress.tasks[task].completed == 3
+            progress.advance(task, 5)
+        assert ModernLogger.resume(path).resume_progress() is None
+    subprocess.run([cpp, pylog, "resume"], check=True)
+    assert ModernLogger.resume(pylog).resume_progress() is None
+    live = root / "workers.log"
+    if os.name == "posix":
+        terminal(cpp, live)
+    else:
+        output = subprocess.check_output([cpp, live, "live"], input=b"\n")
+        assert b"400 / 400" in output and output.count(b"Halfway") == 2
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 2:
+        reference(sys.argv[1])
+    else:
+        with TemporaryDirectory() as work:
+            test(Path(work), *sys.argv[1:])

@@ -1,5 +1,6 @@
 //! One live region per terminal. Single-line progress scrolls new records above
 //! the bar. Grouped progress keeps a bounded activity tail below the counters.
+use super::{LogLayout, ProgressState, Surface};
 use std::collections::VecDeque;
 
 #[derive(Default)]
@@ -10,6 +11,26 @@ pub struct LiveRegion {
     size: Option<(usize, usize)>,
 }
 impl LiveRegion {
+    /// Share live geometry, the activity tail and final erase across bindings.
+    pub fn progress(&mut self, state: &ProgressState, s: Surface, height: usize) -> String {
+        let mut frame = state.render_in(s, height);
+        let remaining = height.saturating_sub(frame.lines().count() + 2);
+        let tail = if state.groups.is_some() && remaining >= 2 && frame.contains('\n') {
+            frame += &format!("\n\n{}", LogLayout::new(s).heading("Activity"));
+            remaining.min(6)
+        } else {
+            0
+        };
+        if state.stopped() {
+            self.finish(if state.transient {
+                String::new()
+            } else {
+                frame
+            })
+        } else {
+            self.resize(s.width, height, frame, tail)
+        }
+    }
     pub fn is_active(&self) -> bool {
         !self.frame.is_empty()
     }

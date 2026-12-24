@@ -9,7 +9,8 @@ use pyo3::{
     types::{PyDict, PyTuple},
 };
 use silantui::{
-    Level, LogFile, ModernLogger, ProgressGroups, ProgressJournal, ProgressState, StreamView,
+    Level, LogFile, ModernLogger, ProgressGroups, ProgressJournal, ProgressState, ProgressTicker,
+    ProgressUpdate, StreamView,
 };
 use std::{
     collections::HashMap,
@@ -390,12 +391,7 @@ impl Logger {
         let state = match description {
             Description::Label(label) => ProgressState::new(total, &label, false),
             Description::Groups(Groups(groups)) => {
-                if total != groups.total() {
-                    return Err(err("Group sizes must add up to the task total"));
-                }
-                let mut task = ProgressState::new(total, &groups.title, false);
-                task.groups = Some(groups);
-                task
+                ProgressState::grouped(total, groups).map_err(err)?
             }
         };
         Ok((self.task(py, state)?, 0))
@@ -470,7 +466,7 @@ struct Task {
 struct TaskProgress {
     console: Py<Console>,
     state: ProgressState,
-    ticker: Option<Ticker>,
+    ticker: Option<ProgressTicker>,
     journal: ProgressJournal,
 }
 #[pymethods]
@@ -523,9 +519,16 @@ impl TaskProgress {
         self.checkpoint()?;
         self.refresh(py)?;
         if self.console.borrow(py).is_terminal(py)? {
-            self.ticker = Some(Ticker::start(
-                self.console.clone_ref(py),
+            let console = self.console.clone_ref(py);
+            self.ticker = Some(ProgressTicker::start(
                 self.state.clone(),
+                move |snapshot| {
+                    Python::try_attach(|py| {
+                        let task = snapshot.lock().unwrap().clone();
+                        console.borrow(py).progress(py, &task)
+                    })
+                    .is_some_and(|result| result.is_ok())
+                },
             )?);
         }
         Ok(())
@@ -577,22 +580,14 @@ impl TaskProgress {
         if task_id != 0 {
             return Err(PyKeyError::new_err(task_id));
         }
-        if self.state.stopped() {
-            return Ok(());
-        }
-        if let Some(total) = total {
-            self.state.total = total
-        }
-        if let Some(d) = description {
-            self.state.description = d
-        }
-        self.state.update(completed, advance.unwrap_or_default());
-        if self.state.running() {
-            self.journal.update(&self.state, false)?;
-        }
-        if refresh && let Some(t) = &self.ticker {
-            t.update(&self.state);
-        }
+        let change = ProgressUpdate {
+            completed,
+            advance: advance.unwrap_or_default(),
+            total,
+            description,
+        };
+        let ticker = if refresh { self.ticker.as_ref() } else { None };
+        change.apply(&mut self.state, &mut self.journal, ticker)?;
         Ok(())
     }
 }
@@ -674,52 +669,4 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Logger>()?;
     m.add_class::<TaskProgress>()?;
     m.add_class::<Stream>()
-}
-
-// Only a live terminal needs animation. Wait without holding the GIL and stop
-// before committing the final line, including on exceptional context exits.
-struct Ticker {
-    state: Arc<std::sync::Mutex<ProgressState>>,
-    cancel: std::sync::mpsc::Sender<()>,
-    thread: std::thread::JoinHandle<()>,
-}
-impl Ticker {
-    fn start(console: Py<Console>, initial: ProgressState) -> std::io::Result<Self> {
-        use std::sync::mpsc;
-        let state = Arc::new(std::sync::Mutex::new(initial));
-        let snapshot = state.clone();
-        let (cancel, rx) = mpsc::channel();
-        let thread = std::thread::Builder::new()
-            .name("silantui-progress".into())
-            .spawn(move || {
-                while let Err(mpsc::RecvTimeoutError::Timeout) =
-                    rx.recv_timeout(ProgressState::REFRESH_INTERVAL)
-                {
-                    let drawn = Python::try_attach(|py| -> PyResult<bool> {
-                        let task = snapshot.lock().unwrap().clone();
-                        let c = console.borrow(py);
-                        c.progress(py, &task)?;
-                        Ok(true)
-                    });
-                    if !matches!(drawn, Some(Ok(true))) {
-                        break;
-                    }
-                }
-            })?;
-        Ok(Self {
-            state,
-            cancel,
-            thread,
-        })
-    }
-    fn update(&self, state: &ProgressState) {
-        let mut snapshot = self.state.lock().unwrap();
-        snapshot.completed = state.completed;
-        snapshot.total = state.total;
-        snapshot.description.clone_from(&state.description);
-    }
-    fn stop(self) {
-        drop(self.cancel);
-        let _ = self.thread.join();
-    }
 }

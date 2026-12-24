@@ -1415,7 +1415,7 @@ dependencies = [
 
 [[package]]
 name = "silantui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -1439,8 +1439,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "silantui-ffi"
+version = "1.1.0"
+dependencies = [
+ "crossterm",
+ "silantui",
+]
+
+[[package]]
 name = "silantui-python"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "clap",
  "crossterm",
