@@ -41,14 +41,14 @@ SilanTUI keeps live counters and worker messages together. In the run above, one
 
 ## Quickstart
 
-Use Python 3.8 or newer. The 1.0.0 wheels cover Linux and macOS on x86-64 and Arm64, plus Windows on x86-64. If the [PyPI listing](https://pypi.org/project/silantui/) still shows 0.x, use the GitHub installation below.
+Install the [1.0.0 release](https://github.com/Qingbolan/silantui/releases/tag/v1.0.0) in a fresh Python environment. Pip picks the matching wheel for CPython 3.8+ on Linux or macOS (x86-64 and Arm64) and Windows (x86-64). No Rust toolchain or GitHub CLI is needed.
 
 ```sh
-python -m pip install --only-binary=:all: silantui==1.0.0
+python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.0.0 silantui==1.0.0
 ```
 
 <details>
-<summary>Install from GitHub or build from source</summary>
+<summary>Offline install and source builds</summary>
 
 Download a compatible wheel from [Releases](https://github.com/Qingbolan/silantui/releases) or use the GitHub CLI to let pip select it locally.
 
