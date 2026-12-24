@@ -49,11 +49,7 @@ extern "C" fn silantui_groups_count(
     metric: Option<&mut u64>,
 ) -> Str {
     string(|| {
-        let (name, d, m) = get(p)?
-            .counts()
-            .into_iter()
-            .nth(index)
-            .ok_or("Invalid group index")?;
+        let (name, d, m) = get(p)?.count_at(index).ok_or("Invalid group index")?;
         if let Some(out) = done {
             *out = d
         }

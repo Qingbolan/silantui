@@ -14,6 +14,9 @@ def build():
     command = [
         "cargo",
         "rustc",
+        # CI can force colors even when stdout is piped into the CMake generator.
+        "--color",
+        "never",
         "--locked",
         "--release",
         "-p",
@@ -32,12 +35,26 @@ def build():
     print(result.stdout)
     result.check_returncode()
     # Keep rustc's system library order, including Apple framework pairs.
-    libs = re.search(r"native-static-libs: (.+)", result.stdout)[1]
-    return ";".join(re.findall(r"-framework \S+|\S+", libs))
+    match = re.search(r"native-static-libs: (.+)", result.stdout)
+    if not match or not match[1].isprintable():
+        raise RuntimeError("Expected a plain-text native-static-libs list from rustc")
+    return link_settings(match[1])
+
+
+def link_settings(value):
+    # MSVC interprets /DEFAULTLIB as a linker option. In the library list
+    # CMake would turn it into a path and append an object file extension.
+    libraries, options = [], []
+    for item in re.findall(r"-framework \S+|\S+", value):
+        if item.lower().startswith("/defaultlib:"):
+            options.append(item)
+        else:
+            libraries.append(item)
+    return ";".join(libraries), ";".join(options)
 
 
 def package(prefix):
-    libs = build()
+    libs, options = build()
     shared, static = {
         "darwin": ("lib/libsilantui_native.dylib", "lib/libsilantui_native.a"),
         "linux": ("lib/libsilantui_native.so", "lib/libsilantui_native.a"),
@@ -58,6 +75,7 @@ def package(prefix):
         template.replace("@SHARED@", shared)
         .replace("@STATIC@", static)
         .replace("@LIBS@", libs)
+        .replace("@OPTIONS@", options)
     )
     version = re.search(r'(?m)^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text())[
         1

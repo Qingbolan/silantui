@@ -20,6 +20,12 @@ struct Group {
     metric: u64,
 }
 
+impl Group {
+    fn counts(&self) -> (String, u64, u64) {
+        (self.name.clone(), self.done, self.metric)
+    }
+}
+
 fn number(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
@@ -73,12 +79,15 @@ impl ProgressGroups {
             })
             && rows.iter().try_fold(0u64, |n, r| n.checked_add(r.total)) == Some(expected)
     }
+    pub fn count_at(&self, index: usize) -> Option<(String, u64, u64)> {
+        self.rows.lock().unwrap().get(index).map(Group::counts)
+    }
     pub fn counts(&self) -> Vec<(String, u64, u64)> {
         self.rows
             .lock()
             .unwrap()
             .iter()
-            .map(|r| (r.name.clone(), r.done, r.metric))
+            .map(Group::counts)
             .collect()
     }
     pub fn new(
@@ -176,12 +185,26 @@ impl ProgressGroups {
             .unwrap_or(0)
             .clamp(12, 20)
             .min(s.width / 3);
-        let metric_w = if s.width >= 58 {
-            cells(&self.metric).clamp(12, 16)
+        // Reserve room for the longest completed/total pair from the first frame.
+        // Hide optional columns before truncating a counter or losing its gutter.
+        let digits = rows
+            .iter()
+            .map(|row| row.total.ilog10() as usize + 1)
+            .max()
+            .unwrap_or(1);
+        let count_width = (2 * digits + 3).max(12);
+        let available = s.width.saturating_sub(label_w + 9 + 5);
+        let counts_w = if s.width >= 42 && count_width <= available {
+            count_width
         } else {
             0
         };
-        let counts_w = if s.width >= 42 { 12 } else { 0 };
+        let metric_width = cells(&self.metric).clamp(12, 16);
+        let metric_w = if s.width >= 58 && counts_w > 0 && counts_w + metric_width <= available {
+            metric_width
+        } else {
+            0
+        };
         let bar_w = s.width.saturating_sub(label_w + counts_w + metric_w + 9);
         let line = |name: &str, graph: &str, pct: &str, count: &str, metric: &str| {
             let mut row = field(name, label_w, false);

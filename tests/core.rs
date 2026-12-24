@@ -349,6 +349,30 @@ fn grouped_progress_tracks_real_worker_counts_in_fixed_columns() {
 }
 
 #[test]
+fn six_digit_worker_counts_stay_separate_from_percentages() {
+    let groups =
+        ProgressGroups::new("Batch", vec![("A".into(), 100_000)], "items", "Tokens").unwrap();
+    let state = ProgressState::grouped(100_000, groups.clone()).unwrap();
+    for _ in 0..100_000 {
+        groups.advance("A", 2).unwrap();
+    }
+    assert_eq!(groups.count_at(0), Some(("A".into(), 100_000, 200_000)));
+    assert_eq!(groups.count_at(1), None);
+    for width in 36..=100 {
+        let view = state.render(Surface {
+            width,
+            color: false,
+        });
+        let row = view.lines().last().unwrap();
+        assert!(!row.contains("%1") && !row.contains('…'), "{width}: {row}");
+        if width >= 50 {
+            assert!(row.contains("100%  100000/100000"), "{width}: {row}");
+        }
+        assert!(cells(row) <= width);
+    }
+}
+
+#[test]
 fn activity_tail_survives_refresh_and_overflow() {
     let mut region = LiveRegion::default();
     region.refresh("Heading\n0%\nActivity".into(), 2);

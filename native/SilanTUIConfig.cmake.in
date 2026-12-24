@@ -16,6 +16,7 @@ if(WIN32)
 endif()
 set_target_properties(SilanTUI::static PROPERTIES
   IMPORTED_LOCATION "${_st_prefix}/@STATIC@"
+  INTERFACE_LINK_OPTIONS "@OPTIONS@"
   INTERFACE_LINK_LIBRARIES "@LIBS@")
 add_library(SilanTUI::silantui INTERFACE IMPORTED)
 set_target_properties(SilanTUI::silantui PROPERTIES INTERFACE_LINK_LIBRARIES SilanTUI::shared)
