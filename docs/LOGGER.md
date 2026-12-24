@@ -1,0 +1,61 @@
+# ModernLogger reference
+
+Rust renders the banner, panels, tables, progress, XML streams and log records. The default panel padding is zero rows and one column. The built-in banner fonts are slant, standard, small and big. Narrow terminals use the project name when the artwork would wrap.
+
+Import Console, Progress, Table and Text from silantui.terminal. These are native objects. Code that directly accessed Rich internals needs to use the native types. Normal progress writes a single summary to pipes. Temporary progress leaves no output. The rich_tracebacks flag controls exception styling without installing a global exception hook.
+
+A section groups related actions. Calling `section("Evaluation")` resets the counter and the next `step("Encode responses")` prints Step 01 directly below it. Use progress to count responses within that action. The optional `stage(message)` emphasizes an event and leaves the counter unchanged. See [the logger guide](../agent.md) for subclassing, parallel work and recovery.
+
+In [Ghostty](https://ghostty.org/docs/features) and [Kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol/), Rust draws a rounded tab behind the selectable title. Its sloped edge curves into a thin line along the bottom of the row. Other color terminals, tmux, screen and active progress regions use a single-line color band. Narrow terminals and plain output use a text heading. Set `SILANTUI_GRAPHICS=off` to disable graphics or `SILANTUI_GRAPHICS=kitty` to opt into the Kitty graphics protocol on a compatible terminal.
+
+Run `python examples/bench_logger.py` to measure four groups and 10,000 updates with an in-memory sink. Python live progress renders at 10 Hz with an immediate final frame. Use `progress.refresh()` for an explicit redraw. Resizing changes the active region, including the group breakdown and activity tail. Previously printed scrollback stays in terminal history.
+
+## Save and resume a run
+
+Python `ModernLogger()` and Rust `ModernLogger::terminal(...)` create a UTF-8 transcript under `~/.silantui/logs/` or `$SILANTUI_HOME/logs/`. The transcript contains logger output, including messages, headings, tables and progress summaries. Use `log.log_path` to locate it. Treat these files as private if your logs contain sensitive data. Set `persist=False` in Python to disable file output. Rust `ModernLogger::new(writer, level)` uses only the supplied writer unless you attach a `LogFile`.
+
+Set `log_file=path` to choose a location. Each log rotates at 5 MiB and keeps three backups by default. Separate runs have separate files. Keep the adjacent `.log.state.json` file with the transcript when moving a run. It stores the latest section, step, elapsed time and one unfinished non-transient task including any group counts. Progress updates save at most once a second, with additional saves on start, context exit and `progress.checkpoint()`. A hard stop can lose updates since the last checkpoint.
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger(log_file="evaluation.log")
+log.section("Retrieval")
+log.step("Encode queries")
+with log.progress_bar(10, "Encoding") as (progress, task):
+    progress.advance(task, 7)
+
+# In a later process
+log = ModernLogger.resume("evaluation.log")
+pending = log.resume_progress()
+if pending is not None:
+    progress, task = pending
+    with progress:
+        remaining = progress.tasks[task].total - progress.tasks[task].completed
+        progress.advance(task, remaining)
+log.step("Score results")
+```
+
+Resume appends to the original transcript. A plain log without a checkpoint can be reopened for appending. Inspect `log.current_section`, `log.step_number` and, for grouped tasks, `progress.groups.counts` (name, completed, metric). Rust callers can use `LogFile::resume`, `logger.restore` and `logger.resume_progress()`. A checkpoint records display state. Persist completed item IDs and outputs separately when resuming real concurrent work, since workers can finish out of order.
+
+Read the [Python component guides](README.md) for customization.
+
+## Comparing concurrent workloads
+
+[Watch a GEM-Bench run](../assets/gembench.mp4), [inspect the final scores](../assets/gembench-scores.png) or [read its transcript](../assets/gembench.log). The [replay script](../examples/gembench_replay.py) uses a local GEM-Bench checkout, its Python dependencies, saved responses and a cached all-MiniLM-L6-v2 model. Use `--details PATH` to save initialization and metric logs separately. The default keeps these messages in the terminal.
+
+Pass `ProgressGroups` as the task description to display aggregate and per-group counts. Each worker records the group and its measured value. The scheduler advances its task as usual. The group sizes must sum to the task total. On narrow terminals the single progress line stays visible.
+
+```python
+from silantui import ModernLogger
+from silantui.logging import ProgressGroups
+
+log = ModernLogger()
+log.banner("GemBench", "Offline evaluation", "Two responses")
+groups = ProgressGroups("Embedding", [("A", 1), ("B", 1)], "responses", "Sentences")
+progress, task_id = log.progress(2, groups)
+with progress:
+    for name, sentences in [("A", 12), ("B", 17)]:
+        groups.advance(name, sentences)
+        progress.advance(task_id)
+```

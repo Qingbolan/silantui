@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 19 552 120" role="img" aria-labelledby="title">
+  <title id="title">SilanTUI</title>
+  <defs>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="0" y1="80" x2="546" y2="80">
+      <stop stop-color="#21b184"/>
+      <stop offset=".52" stop-color="#389eaf"/>
+      <stop offset="1" stop-color="#7983e2"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#ink)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M0 130L14 104H56L70 78H42L28 52L42 26H112L98 52H56 M84 52L98 78L70 130H14"/>
+    <path d="M126 26H140Q153 26 146 39T126 52H123Q110 52 116 39T126 26Z M112 52L70 130 M84 130H98L140 52"/>
+    <path d="M154 26H182L126 130H112 M112 104L98 130"/>
+    <path d="M182 52H224L231 60 M238 52H252L210 130H196L193 124L182 130H154L140 104 M182 78L168 104H196L210 78Z"/>
+    <path d="M252 52H308L322 78L294 130H280 M224 130H238L266 78H294L266 130"/>
+    <path d="M308 52L322 26H406L392 52H364L322 130H308 M336 52L294 130 M322 52H336"/>
+    <path d="M406 26H434L392 104H420L462 26H490L434 130H378L364 104 M392 52L364 104"/>
+    <path d="M490 26H546L532 52H518L490 104H504L490 130H448 M490 52L462 104 M476 52L434 130"/>
+  </g>
+</svg>

@@ -1,49 +1,158 @@
-# SilanTUI
+<h1 align="center">
+  <img src="assets/readme/silantui.svg" alt="SilanTUI" width="360">
+</h1>
 
-A Rust terminal toolkit with a streaming chat application, composable Ratatui widgets and a Python package. The native binary runs without Python. The Python package calls the same core through PyO3 and has no Python runtime dependencies. English is the default.
+<p align="center">
+  <strong>Live progress, readable logs, and interactive terminals for Python and Rust.</strong><br>
+  Follow parallel jobs in one terminal. Keep a clean transcript in CI.
+</p>
 
-![SilanTUI running in a 100-column terminal](assets/chat.png)
+<p align="center">
+  <a href="https://github.com/Qingbolan/silantui/actions/workflows/platforms.yml"><img alt="Platform tests" src="https://github.com/Qingbolan/silantui/actions/workflows/platforms.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Qingbolan/silantui/releases"><img alt="GitHub release" src="https://img.shields.io/github/v/release/Qingbolan/silantui?color=328c78&amp;label=release"></a>
+  <a href="https://pypi.org/project/silantui/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/silantui?color=447cc4"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-59667c"></a>
+</p>
 
-[Python and CI integration](agent.md) · [AI coding skill](SKU/silantui/SKILL.md) · [Tide versioning and PyPI publishing](VERSIONING.md)
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#parallel-jobs">Parallel jobs</a> ·
+  <a href="#rust">Rust</a> ·
+  <a href="#interactive-cli">CLI</a> ·
+  <a href="#coding-agents">Coding agents</a> ·
+  <a href="docs/LOGGER.md">Logger reference</a>
+</p>
 
-## Run locally
+![Four GEM-Bench workers processing 400 responses while warnings and completion events appear below the progress bars](assets/readme/live.gif)
 
-Use a recent stable Rust toolchain. Run from the checkout.
+<p align="center">
+  <sub>GEM-Bench · 400 saved responses · 4 workers · accelerated terminal replay</sub><br>
+  <a href="assets/readme/progress.png">Still image</a> ·
+  <a href="assets/gembench.mp4">Full recording</a> ·
+  <a href="assets/gembench.log">Plain log</a> ·
+  <a href="examples/gembench_replay.py">Source</a>
+</p>
 
-The [platform workflow](.github/workflows/platforms.yml) builds the CLI and tests installed Python wheels on Windows, Linux and macOS. Use a UTF-8 terminal with ANSI support, such as Windows Terminal. On Windows the native logger enables virtual terminal processing. Redirecting output to a file or pipe disables animation. The full-screen CLI waits for input or resize events while idle.
+SilanTUI keeps live counters and worker messages together. In the run above, one response was too short to score. The warning stays visible while the other workers finish. The final table accounts for all 399 eligible responses.
+
+- **Python** — Import a subclassable `ModernLogger`. PyO3 connects it to the Rust renderer. Wheels have zero Python runtime dependencies.
+- **Rust** — Write to a terminal or any `std::io::Write` sink. Compose tables, menus, forms and dashboards with Ratatui.
+- **CI** — Redirect stdout to get one final progress summary. Temporary progress disappears. Keep a transcript and checkpoint when a run spans processes.
+
+## Quickstart
+
+Use Python 3.8 or newer. The 1.0.0 wheels cover Linux and macOS on x86-64 and Arm64, plus Windows on x86-64. If the [PyPI listing](https://pypi.org/project/silantui/) still shows 0.x, use the GitHub installation below.
 
 ```sh
-cargo run --release -- --demo
-cargo run --release --example benchmark
-cargo run --release --example dashboard
+python -m pip install --only-binary=:all: silantui==1.0.0
 ```
 
-The demo replies locally and skips automatic saves. The benchmark uses sample scores. Press any key to leave the dashboard. To install the binary in Cargo's bin directory, run `cargo install --path . --locked`.
+<details>
+<summary>Install from GitHub or build from source</summary>
 
-| Control | Action |
-| --- | --- |
-| `/`, ↑ ↓, Tab | Filter commands, move the selection and complete it |
-| Enter, Ctrl+J | Send a message, insert a newline |
-| ↑ on empty input | Recall earlier input |
-| PgUp, PgDn, End on empty input | Review history and return to the latest response |
-| Esc while streaming | Stop displaying the reply and recover the prompt for editing |
-| `/theme` | Cycle Aurora, Ember and Paper |
-| `/list`, `/load ID`, `/save`, `/export` | Browse sessions, resume, save or export Markdown |
-| `/help`, `/exit`, `/bye` | Browse help, confirm exit or quit immediately |
+Download a compatible wheel from [Releases](https://github.com/Qingbolan/silantui/releases) or use the GitHub CLI to let pip select it locally.
 
-[View the command palette](assets/palette.png) · [More CLI options and provider setup](QUICKSTART.md)
+```sh
+gh release download v1.0.0 -R Qingbolan/silantui -p '*.whl' -D wheels
+python -m pip install --no-index --find-links wheels silantui==1.0.0
+```
 
-## Use the Rust library
+With Git and stable Rust installed, build the tagged source directly.
 
-Add `silantui` as a path dependency in your application. The crate re-exports Ratatui so your widgets and terminal use the same types.
+```sh
+python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.0.0"
+```
+
+</details>
+
+### Your first job
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger("dataset", persist=False)
+log.section("Validation")
+log.step("Read records")
+
+rows = ["Paris", "", "Singapore"]
+with log.progress_bar(len(rows), "Records") as (progress, task):
+    for number, row in enumerate(rows, start=1):
+        if not row.strip():
+            log.warning("Empty record at row %d", number)
+        progress.advance(task)
+
+log.step("Report results")
+log.info("%d records checked", len(rows))
+```
+
+A **section** groups related work. A **step** names one action and starts at 01 in each section. **Progress** counts items inside that action. Use `stage()` for emphasis and `info()` for events. Both leave the step counter unchanged.
+
+Try the [complete Python example](examples/benchmark.py) or [subclass the logger](examples/ci_check.py) to give a build its own reporting methods. The [GEM-Bench contract test](tests/test_bindings.py) covers all 19 original logger methods.
+
+## Parallel jobs
+
+Use one group per worker, model or dataset. Your scheduler owns the work. Send one event per completed item to the group and the overall counter.
+
+```python
+from silantui import ModernLogger
+from silantui.logging import ProgressGroups
+
+log = ModernLogger("evaluation", persist=False)
+groups = ProgressGroups("Encoding", [("Train", 2), ("Test", 1)], metric="Tokens")
+progress, task = log.progress(3, groups)
+
+with progress:
+    for split, tokens in [("Train", 24), ("Test", 11), ("Train", 18)]:
+        groups.advance(split, tokens)
+        progress.advance(task)
+```
+
+The **Test** row finishes first, after one item and 11 tokens. The **Train** row finishes with two items and 42 tokens. The total reaches 3/3. Narrow terminals collapse the breakdown into a single progress line.
+
+![GEM-Bench results showing 798 scores for 399 eligible responses, including the skipped GI-R item](assets/readme/scores.png)
+
+<details>
+<summary>Terminal graphics, resizing and output costs</summary>
+
+Python live progress refreshes at 10 Hz with an immediate final frame. The active region adapts to terminal size changes. In Ghostty and Kitty, the one-row section tab is drawn behind selectable text. Other color terminals use a compact band. Set `SILANTUI_GRAPHICS=off` to disable graphics.
+
+Run `python examples/bench_logger.py` to measure 10,000 updates across four groups, including the number of writes and bytes sent to an in-memory sink.
+
+</details>
+
+## Logs and recovery
+
+By default, `ModernLogger()` saves a UTF-8 log under `~/.silantui/logs/`. Set `SILANTUI_HOME` to move the directory or pass `log_file="run.log"` to choose a file. Keep the adjacent `.state.json` with it.
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger(log_file="run.log")
+log.section("Indexing")
+with log.progress_bar(10, "Files") as (progress, task):
+    progress.advance(task, 7)
+
+# In a later process
+restored = ModernLogger.resume("run.log")
+pending = restored.resume_progress()
+if pending is not None:
+    progress, task = pending
+    print(restored.current_section, progress.tasks[task].completed)  # Indexing 7
+```
+
+The checkpoint restores counters and elapsed time. Save completed item IDs and results separately so your scheduler can decide which work remains. [Read the recovery guide](docs/LOGGER.md#save-and-resume-a-run).
+
+For disposable CI jobs use `persist=False`. An error message leaves the process exit status unchanged. The [CI example](examples/ci_check.py) validates JSON files and exits with status 1 on failure.
+
+## Rust
+
+Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.0.0`. The standalone binary runs without Python.
 
 ```rust
 use silantui::{Level, ModernLogger};
 
 fn main() -> std::io::Result<()> {
     let mut log = ModernLogger::terminal(Level::Info);
-    log.banner("Silan", "Retrieval", "Local evaluation", "slant")?;
-    log.stage("Process queries")?;
     log.section("Retrieval")?;
     log.step("Score three queries")?;
     {
@@ -56,109 +165,41 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
-- [Native logging](examples/benchmark.rs) writes to a terminal, file or any Rust writer. A progress handle owns the output until completion or drop.
-- [Dashboard](examples/dashboard.rs) uses `LiveDisplay` to restore the terminal automatically. `UIBuilder` creates panels, tables, layouts, selectable menus, typed forms and gauges.
-- [Conversation controller](src/app.rs) shares command dispatch, streaming and persistence across both CLI frontends. [ChatView](src/ui/chat.rs) renders a conversation in an existing Ratatui frame.
-- [Library tests](tests/core.rs) show how to register commands, extend translations, import previous session files and render to an in-memory terminal.
+[Native logger](examples/benchmark.rs) · [Live dashboard](examples/dashboard.rs) · [Ratatui chat view](src/ui/chat.rs) · [Library tests](tests/core.rs)
 
-![Rust logger output](assets/logger-rs.png)
+## Interactive CLI
 
-## Use the Python package
+Run `silantui --demo` to explore the local chat UI without an API key. Type `/` to filter commands, use the arrow keys to select one and press Tab to complete it.
 
-To install a local 1.0.0 distribution from another repository, run `python -m pip install --only-binary=:all: --no-index --find-links /path/to/silantui/dist silantui==1.0.0`. When the release is on PyPI, the version pin alone is sufficient. See the [CI consumer](examples/ci_check.py) for a subclass that returns a failing exit status when a configuration file is invalid.
+![Local SilanTUI demo with the slash-command menu open beneath the welcome screen](assets/readme/commands.png)
 
-For development, build in a virtual environment with Rust installed. Maturin compiles the extension as part of installation.
+Use `/theme` to switch palettes, `/list` to browse sessions and `/export` to save Markdown. Press Esc to stop a streaming reply. See the [CLI guide](QUICKSTART.md) for providers, aliases and keyboard shortcuts.
+
+## Coding agents
+
+Start with [agent.md](agent.md) for public APIs and [the SilanTUI skill](SKU/silantui/SKILL.md) for runnable integration patterns. Agents editing this repository should also read [AGENTS.md](AGENTS.md).
+
+> Add SilanTUI to the existing batch command. Keep the scheduler and exit codes. Show one progress group per worker, send logs to stderr when stdout carries JSON, and test both a successful and a failing run with piped output.
+
+| I want to… | Start here |
+| --- | --- |
+| Replace a GEM-Bench import | [Python example](examples/benchmark.py) and [logger contract](tests/test_bindings.py) |
+| Report a CI failure | [CheckLogger](examples/ci_check.py) and [downstream test](tests/test_ci_consumer.py) |
+| Build a dashboard | [Rust widgets](examples/dashboard.rs) and [Python components](docs/README.md) |
+| Package a release | [Tide and PyPI](VERSIONING.md) and [platform workflow](.github/workflows/platforms.yml) |
+
+## Contributing
+
+Use a recent stable Rust toolchain and a Python virtual environment.
 
 ```sh
 python -m pip install -e '.[dev]'
-python examples/benchmark.py
-python examples/config_example.py
-```
-
-The Python `ModernLogger` accepts the 19 public methods of the GEM-Bench benchmark logger. Existing subclasses can keep `self.stage(...)`, `self.section(...)`, `self.table(...)`, `self.progress(...)` and `self.tmp_progress(...)`. Progress methods return a native (Progress, task_id) pair. The Rust API uses a scoped progress handle. [Compare the Python example](examples/benchmark.py) and [its output](assets/logger.png).
-
-```python
-from silantui import ModernLogger
-
-log = ModernLogger(name="evaluation")
-log.section("Retrieval")
-log.step("Score three queries")
-progress, task_id = log.progress(total=3, description="Scoring")
-with progress:
-    for _ in range(3):
-        progress.advance(task_id)
-log.success("Finished")
-```
-
-Rust renders the banner, panels, tables, progress, XML streams and log records. The default panel padding is zero rows and one column. The built-in banner fonts are slant, standard, small and big. Narrow terminals use the project name when the artwork would wrap.
-
-Import Console, Progress, Table and Text from silantui.terminal. These are native objects. Code that directly accessed Rich internals needs to use the native types. Normal progress writes a single summary to pipes. Temporary progress leaves no output. The rich_tracebacks flag controls exception styling without installing a global exception hook.
-
-A section groups related actions. Calling `section("Evaluation")` resets the counter and the next `step("Encode responses")` prints Step 01 directly below it. Use progress to count responses within that action. The optional `stage(message)` emphasizes an event and leaves the counter unchanged. See [the logger guide](agent.md) for subclassing, parallel work and recovery.
-
-In [Ghostty](https://ghostty.org/docs/features) and [Kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol/), Rust draws a rounded tab behind the selectable title. Its sloped edge curves into a thin line along the bottom of the row. Other color terminals, tmux, screen and active progress regions use a single-line color band. Narrow terminals and plain output use a text heading. Set `SILANTUI_GRAPHICS=off` to disable graphics or `SILANTUI_GRAPHICS=kitty` to opt into the Kitty graphics protocol on a compatible terminal.
-
-Run `python examples/bench_logger.py` to measure four groups and 10,000 updates with an in-memory sink. Python live progress renders at 10 Hz with an immediate final frame. Use `progress.refresh()` for an explicit redraw. Resizing changes the active region, including the group breakdown and activity tail. Previously printed scrollback stays in terminal history.
-
-### Save and resume a run
-
-Python `ModernLogger()` and Rust `ModernLogger::terminal(...)` create a UTF-8 transcript under `~/.silantui/logs/` or `$SILANTUI_HOME/logs/`. The transcript contains logger output, including messages, headings, tables and progress summaries. Use `log.log_path` to locate it. Treat these files as private if your logs contain sensitive data. Set `persist=False` in Python to disable file output. Rust `ModernLogger::new(writer, level)` uses only the supplied writer unless you attach a `LogFile`.
-
-Set `log_file=path` to choose a location. Each log rotates at 5 MiB and keeps three backups by default. Separate runs have separate files. Keep the adjacent `.log.state.json` file with the transcript when moving a run. It stores the latest section, step, elapsed time and one unfinished non-transient task including any group counts. Progress updates save at most once a second, with additional saves on start, context exit and `progress.checkpoint()`. A hard stop can lose updates since the last checkpoint.
-
-```python
-from silantui import ModernLogger
-
-log = ModernLogger(log_file="evaluation.log")
-log.section("Retrieval")
-log.step("Encode queries")
-with log.progress_bar(10, "Encoding") as (progress, task):
-    progress.advance(task, 7)
-
-# In a later process
-log = ModernLogger.resume("evaluation.log")
-pending = log.resume_progress()
-if pending is not None:
-    progress, task = pending
-    with progress:
-        remaining = progress.tasks[task].total - progress.tasks[task].completed
-        progress.advance(task, remaining)
-log.step("Score results")
-```
-
-Resume appends to the original transcript. A plain log without a checkpoint can be reopened for appending. Inspect `log.current_section`, `log.step_number` and, for grouped tasks, `progress.groups.counts` (name, completed, metric). Rust callers can use `LogFile::resume`, `logger.restore` and `logger.resume_progress()`. A checkpoint records display state. Persist completed item IDs and outputs separately when resuming real concurrent work, since workers can finish out of order.
-
-Read the [Python component guides](docs/README.md) for customization.
-
-### Comparing concurrent workloads
-
-[Watch a GEM-Bench run](assets/gembench.mp4), [inspect the final scores](assets/gembench-scores.png) or [read its transcript](assets/gembench.log). The [replay script](examples/gembench_replay.py) uses a local GEM-Bench checkout, its Python dependencies, saved responses and a cached all-MiniLM-L6-v2 model. Use `--details PATH` to save initialization and metric logs separately. The default keeps these messages in the terminal.
-
-Pass `ProgressGroups` as the task description to display aggregate and per-group counts. Each worker records the group and its measured value. The scheduler advances its task as usual. The group sizes must sum to the task total. On narrow terminals the single progress line stays visible.
-
-```python
-from silantui import ModernLogger
-from silantui.logging import ProgressGroups
-
-log = ModernLogger()
-log.banner("GemBench", "Offline evaluation", "Two responses")
-groups = ProgressGroups("Embedding", [("A", 1), ("B", 1)], "responses", "Sentences")
-progress, task_id = log.progress(2, groups)
-with progress:
-    for name, sentences in [("A", 12), ("B", 17)]:
-        groups.advance(name, sentences)
-        progress.advance(task_id)
-```
-
-## Verify
-
-```sh
 cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace --all-targets
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked --all-targets
 python -m pytest -q
 ```
 
-The HTTP tests use loopback servers and require no account. Rebuild the Python extension after changing Rust code.
+Rebuild the extension with `maturin develop --locked` after Rust changes. The [platform workflow](.github/workflows/platforms.yml) tests installed wheels outside the source tree.
 
 [MIT license](LICENSE) · Silan Hu
