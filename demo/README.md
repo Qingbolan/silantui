@@ -116,7 +116,7 @@ Cycle speed: ~3 frames per second
 
 All demos use the SilanTui library components:
 - `silantui.ui.chat_display.LiveChatDisplay`
-- `rich` library for terminal UI
+- The SilanTUI Python package, including its compiled extension
 
 Make sure you have the parent directory in your Python path or run from the project root.
 

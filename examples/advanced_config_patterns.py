@@ -5,8 +5,7 @@ This example shows advanced patterns for using ConfigForm in real applications.
 
 from silantui.ui.config_input import ConfigForm, TextInput, SelectInput, TableSelectInput
 from silantui.core import get_config, ConfigManager
-from rich.console import Console
-from rich.prompt import Confirm
+from silantui.terminal import Confirm, Console
 from typing import Dict, Any
 
 
@@ -139,7 +138,7 @@ class MultiProviderAPIConfig:
         for key, (name, _) in providers.items():
             self.console.print(f"{key}. {name}")
 
-        from rich.prompt import Prompt
+        from silantui.terminal import Prompt
         choice = Prompt.ask("\nEnter choice", choices=list(providers.keys()), default="1")
 
         provider_name, provider_key = providers[choice]
@@ -351,7 +350,7 @@ if __name__ == "__main__":
     for key, (name, _) in examples.items():
         console.print(f"{key}. {name}")
 
-    from rich.prompt import Prompt
+    from silantui.terminal import Prompt
     choice = Prompt.ask("\nSelect example", choices=list(examples.keys()), default="1")
 
     _, example_func = examples[choice]

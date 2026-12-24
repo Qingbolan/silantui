@@ -12,12 +12,12 @@ from silantui import (
     ChatSession,
     SessionManager,
 )
-from silantui.integrations.universal_client import (
+from silantui.integrations.AIClient import (
     AIClient,
     get_preset_config,
 )
 from pathlib import Path
-from rich.prompt import Prompt
+from silantui.terminal import Prompt
 import time
 
 
@@ -246,7 +246,7 @@ class AIChatApp:
                 self.logger.console.print("\n")
 
                 # Render Markdown
-                from rich.markdown import Markdown
+                from silantui.terminal import Markdown
                 try:
                     md = Markdown(full_response)
                     self.logger.console.print(md)

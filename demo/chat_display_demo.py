@@ -18,8 +18,7 @@ from pathlib import Path
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from rich.console import Console
-from rich.prompt import Prompt
+from silantui.terminal import Console, Prompt
 from silantui.ui.chat_display import LiveChatDisplay
 
 

@@ -12,13 +12,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from silantui.ui import UIBuilder
 from silantui.core import get_config
-from rich.prompt import Prompt
-from rich.markdown import Markdown
-from rich.live import Live
-from rich.table import Table
+from silantui.terminal import Live, Markdown, Prompt, Table
 from typing import List, Dict
-import openai
-import anthropic
+from silantui import AIClient
 
 
 class ChatApp:
@@ -36,28 +32,14 @@ class ChatApp:
         self.base_url = self.config.get(f"api.{self.provider}.base_url")
 
         # Initialize client
-        self._init_client()
-
-    def _init_client(self):
-        """Initialize API client."""
-        if self.provider in ["openai", "custom"]:
-            self.client = openai.OpenAI(
-                api_key=self.api_key,
-                base_url=self.base_url
-            )
-        elif self.provider == "anthropic":
-            self.client = anthropic.Anthropic(
-                api_key=self.api_key
-            )
-        else:
-            raise ValueError(f"Unknown provider: {self.provider}")
+        self.client = AIClient.from_config(self.config.get_current_model_config())
 
     def show_welcome(self):
         """Show welcome screen using SilanTui."""
         self.ui.console.clear()
 
         # Create info table
-        info_table = Table(show_header=False, box=None, padding=(0, 2))
+        info_table = Table(show_header=False, box=None, padding=(0, 1))
         info_table.add_column(style="cyan bold", justify="right")
         info_table.add_column(style="white")
 
@@ -88,95 +70,31 @@ class ChatApp:
         )
 
         commands_panel = (
-            self.ui.panel("Available Commands", commands_table)
-            .border("dim")
-            .build()
+            self.ui.panel("Available Commands", commands_table).border("dim").build()
         )
 
         self.ui.console.print(commands_panel)
         self.ui.console.print()
 
-    def chat_openai(self, user_message: str) -> str:
-        """Chat using OpenAI API."""
-        self.messages.append({"role": "user", "content": user_message})
-
-        try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=self.messages,
-                stream=True
-            )
-
-            full_response = ""
-            with Live(console=self.ui.console, refresh_per_second=10) as live:
-                for chunk in response:
-                    if chunk.choices[0].delta.content:
-                        content = chunk.choices[0].delta.content
-                        full_response += content
-                        panel = (
-                            self.ui.panel("Assistant", Markdown(full_response))
-                            .border("green")
-                            .build()
-                        )
-                        live.update(panel)
-
-            self.messages.append({"role": "assistant", "content": full_response})
-            return full_response
-
-        except Exception as e:
-            error_msg = f"Error: {str(e)}"
-            error_panel = (
-                self.ui.panel("Error", error_msg)
-                .border("red")
-                .build()
-            )
-            self.ui.console.print(error_panel)
-            return error_msg
-
-    def chat_anthropic(self, user_message: str) -> str:
-        """Chat using Anthropic API."""
-        messages = [{"role": "user", "content": user_message}]
-
-        try:
-            full_response = ""
-            with Live(console=self.ui.console, refresh_per_second=10) as live:
-                with self.client.messages.stream(
-                    model=self.model,
-                    max_tokens=4096,
-                    messages=messages
-                ) as stream:
-                    for text in stream.text_stream:
-                        full_response += text
-                        panel = (
-                            self.ui.panel("Assistant", Markdown(full_response))
-                            .border("green")
-                            .build()
-                        )
-                        live.update(panel)
-
-            self.messages.append({"role": "user", "content": user_message})
-            self.messages.append({"role": "assistant", "content": full_response})
-
-            return full_response
-
-        except Exception as e:
-            error_msg = f"Error: {str(e)}"
-            error_panel = (
-                self.ui.panel("Error", error_msg)
-                .border("red")
-                .build()
-            )
-            self.ui.console.print(error_panel)
-            return error_msg
-
     def send_message(self, user_message: str) -> str:
-        """Send message to AI."""
-        if self.provider in ["openai", "custom"]:
-            return self.chat_openai(user_message)
-        elif self.provider == "anthropic":
-            return self.chat_anthropic(user_message)
-        else:
-            return f"Error: Unknown provider {self.provider}"
+        answer = ""
+        try:
+            with Live(console=self.ui.console) as live:
+                for chunk in self.client.chat_stream(
+                    user_message, conversation_history=self.messages
+                ):
+                    answer += chunk
+                    live.update(self.ui.panel("Assistant", Markdown(answer)).build())
+        except RuntimeError as error:
+            self.ui.error(str(error))
+            return str(error)
+        self.messages.extend(
+            [
+                {"role": "user", "content": user_message},
+                {"role": "assistant", "content": answer},
+            ]
+        )
+        return answer
 
     def handle_command(self, command: str) -> bool:
         """Handle special commands.
@@ -209,7 +127,7 @@ class ChatApp:
 
     def _show_config(self):
         """Show current configuration."""
-        config_table = Table(show_header=False, box=None, padding=(0, 2))
+        config_table = Table(show_header=False, box=None, padding=(0, 1))
         config_table.add_column(style="cyan bold", justify="right")
         config_table.add_column(style="white")
 
@@ -240,11 +158,7 @@ class ChatApp:
             .build()
         )
 
-        panel = (
-            self.ui.panel("Available Commands", table)
-            .border("cyan")
-            .build()
-        )
+        panel = self.ui.panel("Available Commands", table).border("cyan").build()
 
         self.ui.console.print(panel)
         self.ui.console.print()
@@ -265,14 +179,18 @@ class ChatApp:
                     continue
 
                 # Handle commands
-                if user_input.startswith("/") or user_input.lower() in ["quit", "exit", "q"]:
+                if user_input.startswith("/") or user_input.lower() in [
+                    "quit",
+                    "exit",
+                    "q",
+                ]:
                     if not self.handle_command(user_input):
                         break
                     continue
 
                 # Send message to AI
                 self.ui.console.print()
-                response = self.send_message(user_input)
+                self.send_message(user_input)
 
                 # Add spacing
                 self.ui.console.print()
@@ -297,7 +215,7 @@ def main():
                 "Error",
                 "[red]No configuration found![/red]\n\n"
                 "Please run the configuration wizard first:\n"
-                "[bold]python demo/config_wizard.py[/bold]"
+                "[bold]python demo/config_wizard.py[/bold]",
             )
             .border("red")
             .build()
@@ -315,7 +233,7 @@ def main():
                 "Error",
                 "[red]Incomplete configuration![/red]\n\n"
                 "Please run the configuration wizard:\n"
-                "[bold]python demo/config_wizard.py[/bold]"
+                "[bold]python demo/config_wizard.py[/bold]",
             )
             .border("red")
             .build()

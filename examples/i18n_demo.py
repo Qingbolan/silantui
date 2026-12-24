@@ -6,7 +6,7 @@ Shows how to use SilanTui with different languages
 
 from silantui import UIBuilder, ModernLogger, CommandRegistry
 from silantui.i18n import set_language, get_language, t
-from rich.prompt import Prompt
+from silantui.terminal import Prompt
 
 
 class MultilingualApp:

@@ -196,7 +196,7 @@ print(translator.get('key1'))  # "value1"
 ```python
 from silantui import UIBuilder, ModernLogger, CommandRegistry
 from silantui.i18n import set_language, t, get_translator
-from rich.prompt import Prompt
+from silantui.terminal import Prompt
 
 
 class MultilingualApp:

@@ -1,66 +1,33 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.8,<2"]
+build-backend = "maturin"
 
 [project]
 name = "silantui"
-version = "0.1.1"
-description = "A modern, elegant CLI framework for building AI chat applications"
-readme = "README.md"
+dynamic = ["version"]
+description = "Native Rust terminal toolkit with Python bindings"
+readme = "docs/PYPI.md"
 requires-python = ">=3.8"
 license = {text = "MIT"}
-authors = [
-    {name = "Silan Hu", email = "silan.hu@u.nus.edu"}
-]
-keywords = ["ai", "cli", "chat", "anthropic", "claude", "terminal", "rich", "easy"]
-classifiers = [
-    "Development Status :: 4 - Beta",
-    "Intended Audience :: Developers",
-    "Topic :: Software Development :: Libraries :: Python Modules",
-    "License :: OSI Approved :: MIT License",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-]
-
-dependencies = [
-    "rich>=13.0.0",
-    "pyfiglet>=0.8.0",
-    "anthropic>=0.18.0",
-    "openai>=1.0.0",
-]
+authors = [{name = "Silan Hu", email = "silan.hu@u.nus.edu"}]
+dependencies = []
 
 [project.optional-dependencies]
-dev = [
-    "pytest>=7.0.0",
-    "pytest-cov>=4.0.0",
-    "black>=23.0.0",
-    "mypy>=1.0.0",
-    "ruff>=0.1.0",
-]
-
-[project.urls]
-Homepage = "https://github.com/Qingbolan/silantui"
-Documentation = "https://github.com/Qingbolan/silantui#readme"
-Repository = "https://github.com/Qingbolan/silantui"
-Issues = "https://github.com/Qingbolan/silantui/issues"
+dev = ["pytest>=7", "maturin>=1.8,<2"]
 
 [project.scripts]
 silantui = "silantui.cli:main"
 
-[tool.black]
-line-length = 100
-target-version = ['py38', 'py39', 'py310', 'py311']
+[project.urls]
+Documentation = "https://github.com/Qingbolan/silantui#readme"
+Issues = "https://github.com/Qingbolan/silantui/issues"
+Repository = "https://github.com/Qingbolan/silantui"
 
-[tool.ruff]
-line-length = 100
-target-version = "py38"
+[tool.maturin]
+manifest-path = "bindings/Cargo.toml"
+module-name = "silantui._native"
+python-source = "."
+exclude = [".venv/**", ".pytest_cache/**", ".ruff_cache/**", "**/__pycache__/**", "**/.DS_Store"]
 
-[tool.mypy]
-python_version = "3.8"
-warn_return_any = true
-warn_unused_configs = true
-disallow_untyped_defs = false
+[tool.pytest.ini_options]
+testpaths = ["tests"]

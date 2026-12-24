@@ -1,0 +1,4 @@
+interface:
+  display_name: "SilanTUI"
+  short_description: "Add Rust-backed Python logging and CI progress"
+  default_prompt: "Use $silantui to add progress, CI-safe output and failure reporting to this Python project."

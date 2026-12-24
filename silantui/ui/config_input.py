@@ -1,21 +1,13 @@
 """Generic configuration input components for building interactive config UIs.
 
-This module provides reusable components for creating rich terminal-based
+This module provides reusable components for creating interactive terminal-based
 configuration interfaces with automatic saving and loading capabilities.
 """
 
-from typing import Optional, List, Callable, Dict, Any, Union
-from rich.console import Console
-from rich.panel import Panel
-from rich.text import Text
-from rich.table import Table
-from rich.prompt import Prompt, Confirm
+from typing import Optional, List, Callable, Dict, Any
+from silantui.terminal import Console, Panel, Prompt, Table, Text
 
-try:
-    from ..core.config import ConfigManager, get_config
-except ImportError:
-    ConfigManager = None
-    get_config = None
+from ..core.config import ConfigManager, get_config
 
 
 class InputField:
@@ -103,7 +95,7 @@ class SelectInput(InputField):
         console.print(f"\n[bold cyan]{self.label}:[/bold cyan]")
 
         # Create choices table
-        table = Table(show_header=False, box=None, padding=(0, 2))
+        table = Table(show_header=False, box=None, padding=(0, 1))
         if self.show_index:
             table.add_column("No.", style="dim", width=4)
         table.add_column("Choice", style="cyan")
@@ -127,14 +119,18 @@ class SelectInput(InputField):
                     idx = int(choice) - 1
                     if 0 <= idx < len(self.choices):
                         self.value = self.choices[idx]
-                        console.print(f"[green]✓[/green] Selected: [bold]{self.value}[/bold]")
+                        console.print(
+                            f"[green]✓[/green] Selected: [bold]{self.value}[/bold]"
+                        )
                         return self.value
                     else:
                         console.print("[red]Invalid selection. Please try again.[/red]")
                 except ValueError:
                     console.print("[red]Please enter a valid number.[/red]")
             else:
-                choice = Prompt.ask("\n[cyan]Enter choice[/cyan]", default=current_value or self.default)
+                choice = Prompt.ask(
+                    "\n[cyan]Enter choice[/cyan]", default=current_value or self.default
+                )
                 if choice in self.choices:
                     self.value = choice
                     return choice
@@ -176,7 +172,9 @@ class TableSelectInput(SelectInput):
         console.print(f"\n[bold cyan]{self.label}:[/bold cyan]")
 
         # Create table
-        table = Table(show_header=True, header_style="bold magenta", box=None, padding=(0, 2))
+        table = Table(
+            show_header=True, header_style="bold magenta", box=None, padding=(0, 1)
+        )
         table.add_column("No.", style="dim", width=4)
         for col in self.columns:
             table.add_column(col, style="cyan")
@@ -198,7 +196,9 @@ class TableSelectInput(SelectInput):
                 idx = int(choice) - 1
                 if 0 <= idx < len(self.choices):
                     self.value = self.choices[idx]
-                    console.print(f"[green]✓[/green] Selected: [bold]{self.value}[/bold]")
+                    console.print(
+                        f"[green]✓[/green] Selected: [bold]{self.value}[/bold]"
+                    )
                     return self.value
                 else:
                     console.print("[red]Invalid selection. Please try again.[/red]")
@@ -223,7 +223,7 @@ class ConfigForm:
         Args:
             title: Form title
             description: Form description
-            console: Rich console instance
+            console: Terminal console instance
             config_manager: ConfigManager instance
             auto_load: Automatically load values from config
             auto_save: Automatically save on updates
@@ -234,13 +234,7 @@ class ConfigForm:
         self.auto_load = auto_load
         self.auto_save = auto_save
 
-        # Config manager
-        if config_manager is not None:
-            self.config = config_manager
-        elif get_config is not None:
-            self.config = get_config()
-        else:
-            self.config = None
+        self.config = config_manager if config_manager is not None else get_config()
 
         self.fields: List[InputField] = []
         self.values: Dict[str, Any] = {}
@@ -338,7 +332,7 @@ class ConfigForm:
 
     def render_panel(self) -> Panel:
         """Render configuration as a panel."""
-        table = Table.grid(padding=(0, 2), expand=False)
+        table = Table.grid(padding=(0, 1), expand=False)
         table.add_column(style="cyan bold", justify="right")
         table.add_column(style="white")
 
@@ -348,7 +342,10 @@ class ConfigForm:
                 # Mask password fields
                 if isinstance(field, TextInput) and field.password and value:
                     if len(value) >= 8:
-                        display = Text(f"{value[:4]}{'*' * (len(value) - 8)}{value[-4:]}", style="dim")
+                        display = Text(
+                            f"{value[:4]}{'*' * (len(value) - 8)}{value[-4:]}",
+                            style="dim",
+                        )
                     else:
                         display = Text("***", style="dim")
                 else:
@@ -362,7 +359,7 @@ class ConfigForm:
             table,
             title=f"[bold magenta]{self.title}[/bold magenta]",
             border_style="magenta",
-            padding=(1, 2),
+            padding=(0, 1),
         )
 
     def prompt_all(self) -> Dict[str, Any]:
@@ -372,10 +369,12 @@ class ConfigForm:
             Dictionary of all field values
         """
         if self.description:
-            self.console.print(Panel(
-                f"[bold cyan]{self.title}[/bold cyan]\n{self.description}",
-                border_style="cyan",
-            ))
+            self.console.print(
+                Panel(
+                    f"[bold cyan]{self.title}[/bold cyan]\n{self.description}",
+                    border_style="cyan",
+                )
+            )
 
         for field in self.fields:
             current = self.values.get(field.key, field.value)

@@ -1,26 +1,13 @@
-"""
-Interactive Input Field Component - Integrated input within Live display
+"""Terminal presentation and callbacks for the native grapheme editor."""
 
-This component provides a truly integrated input field that works within
-Rich Live layouts without requiring pause/stop cycles.
-"""
-
-import sys
-import tty
-import termios
-from typing import Optional, Callable
 from dataclasses import dataclass
-
-from rich.console import Console, RenderableType, Group as RichGroup
-from rich.text import Text
-from rich.panel import Panel
-from rich.box import ROUNDED
-from rich.rule import Rule
+import sys
+from silantui.terminal import Console, Group, Rule, Text
+from .. import _native
 
 
 @dataclass
 class InputState:
-    """State of the input field"""
     buffer: str = ""
     cursor_pos: int = 0
     prompt: str = "> "
@@ -29,188 +16,110 @@ class InputState:
 
 
 class InputField:
-    """
-    Interactive input field that works within Rich Live layouts
-
-    Features:
-    - Real-time character input without blocking Live
-    - Cursor positioning and editing
-    - Backspace, delete, arrow keys
-    - IME support for CJK input
-    - Visual feedback within layout
-    """
-
     def __init__(
         self,
-        console: Optional[Console] = None,
-        prompt: str = "> ",
-        placeholder: str = "Type your message...",
-        on_submit: Optional[Callable[[str], None]] = None,
-        on_change: Optional[Callable[[str], None]] = None,
+        console=None,
+        prompt="> ",
+        placeholder="Type your message...",
+        on_submit=None,
+        on_change=None,
     ):
         self.console = console or Console()
         self.state = InputState(prompt=prompt, placeholder=placeholder)
         self.on_submit = on_submit
         self.on_change = on_change
-        self._active = False
+        self.editor = _native.Editor()
 
-    def render(self, status: str = "ready") -> RenderableType:
-        """Render the input field for display in a layout"""
-        # Build the display text
-        if self.state.buffer:
-            # Show current input with cursor
-            display = Text()
-            display.append(self.state.prompt, style="bold yellow")
-
-            # Text before cursor
-            if self.state.cursor_pos > 0:
-                display.append(self.state.buffer[:self.state.cursor_pos])
-
-            # Cursor
-            if self.state.cursor_pos < len(self.state.buffer):
-                display.append(self.state.buffer[self.state.cursor_pos], style="reverse")
-                display.append(self.state.buffer[self.state.cursor_pos + 1:])
-            else:
-                display.append("▌", style="bold cyan")
-        else:
-            # Show placeholder
-            display = Text()
-            display.append(self.state.prompt, style="bold yellow")
-            display.append(self.state.placeholder, style="dim")
-
-        # Add status indicator
+    def render(self, status="ready"):
+        text = Text(self.state.prompt, style="bold #75d2b6")
+        text.append(
+            self.state.buffer or self.state.placeholder,
+            style="default" if self.state.buffer else "dim",
+        )
         if status != "ready":
-            display.append(f"  [{status}]", style="dim cyan")
+            text.append(f"  {status}", style="dim")
+        return Group(Rule(style="#75d2b6"), text, Rule(style="#75d2b6"))
 
-        # Use full-width lines instead of Panel
-        return RichGroup(
-            Rule(style="yellow", characters="─"),
-            display,
-            Rule(style="yellow", characters="─"),
-        )
-
-    def clear(self):
-        """Clear the input buffer"""
-        self.state.buffer = ""
-        self.state.cursor_pos = 0
-
-    def insert(self, char: str):
-        """Insert a character at cursor position"""
-        if len(self.state.buffer) >= self.state.max_length:
-            return
-
-        self.state.buffer = (
-            self.state.buffer[:self.state.cursor_pos] +
-            char +
-            self.state.buffer[self.state.cursor_pos:]
-        )
-        self.state.cursor_pos += len(char)
-
-        if self.on_change:
+    def _sync(self):
+        changed = self.state.buffer != self.editor.text
+        self.state.buffer = self.editor.text
+        self.state.cursor_pos = self.editor.cursor
+        if changed and self.on_change:
             self.on_change(self.state.buffer)
 
-    def backspace(self):
-        """Delete character before cursor"""
-        if self.state.cursor_pos > 0:
-            self.state.buffer = (
-                self.state.buffer[:self.state.cursor_pos - 1] +
-                self.state.buffer[self.state.cursor_pos:]
-            )
-            self.state.cursor_pos -= 1
+    def clear(self):
+        self.editor.clear()
+        self._sync()
 
-            if self.on_change:
-                self.on_change(self.state.buffer)
+    def insert(self, char):
+        self.editor.insert(
+            char[: max(0, self.state.max_length - len(self.state.buffer))]
+        )
+        self._sync()
+
+    def _move(self, action):
+        self.editor.edit(action)
+        self._sync()
+
+    def backspace(self):
+        self._move("backspace")
 
     def delete(self):
-        """Delete character at cursor"""
-        if self.state.cursor_pos < len(self.state.buffer):
-            self.state.buffer = (
-                self.state.buffer[:self.state.cursor_pos] +
-                self.state.buffer[self.state.cursor_pos + 1:]
-            )
-
-            if self.on_change:
-                self.on_change(self.state.buffer)
+        self._move("delete")
 
     def move_cursor_left(self):
-        """Move cursor left"""
-        if self.state.cursor_pos > 0:
-            self.state.cursor_pos -= 1
+        self._move("left")
 
     def move_cursor_right(self):
-        """Move cursor right"""
-        if self.state.cursor_pos < len(self.state.buffer):
-            self.state.cursor_pos += 1
+        self._move("right")
 
     def move_cursor_home(self):
-        """Move cursor to start"""
-        self.state.cursor_pos = 0
+        self._move("home")
 
     def move_cursor_end(self):
-        """Move cursor to end"""
-        self.state.cursor_pos = len(self.state.buffer)
+        self._move("end")
 
-    def get_value(self) -> str:
-        """Get current input value"""
+    def get_value(self):
         return self.state.buffer
 
-    def read_char(self) -> Optional[str]:
-        """
-        Read a single character from stdin (Unix only)
-        Returns None on timeout or error
-        """
+    def read_char(self):
         if not sys.stdin.isatty():
             return None
+        kind, text = _native.read_key()
+        return text if kind == "text" else kind
 
-        fd = sys.stdin.fileno()
-        old_settings = termios.tcgetattr(fd)
-        try:
-            tty.setraw(fd)
-            char = sys.stdin.read(1)
-            return char
-        except:
-            return None
-        finally:
-            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
-
-    def process_key(self, key: str) -> bool:
-        """
-        Process a key press
-        Returns True if Enter was pressed (submit)
-        """
-        if key == '\r' or key == '\n':  # Enter
+    def process_key(self, key):
+        key = {
+            "\r": "enter",
+            "\n": "enter",
+            "\x7f": "backspace",
+            "\b": "backspace",
+            "\x01": "home",
+            "\x05": "end",
+            "\x03": "interrupt",
+            "\x04": "eof",
+        }.get(key, key)
+        if key == "enter":
+            if self.on_submit:
+                self.on_submit(self.get_value())
             return True
-        elif key == '\x7f' or key == '\b':  # Backspace
-            self.backspace()
-        elif key == '\x1b':  # Escape sequence (arrow keys, etc)
-            # Try to read the rest of the sequence
-            next1 = self.read_char()
-            if next1 == '[':
-                next2 = self.read_char()
-                if next2 == 'D':  # Left arrow
-                    self.move_cursor_left()
-                elif next2 == 'C':  # Right arrow
-                    self.move_cursor_right()
-                elif next2 == 'H':  # Home
-                    self.move_cursor_home()
-                elif next2 == 'F':  # End
-                    self.move_cursor_end()
-                elif next2 == '3':  # Delete
-                    tilde = self.read_char()
-                    if tilde == '~':
-                        self.delete()
-        elif key == '\x01':  # Ctrl+A
-            self.move_cursor_home()
-        elif key == '\x05':  # Ctrl+E
-            self.move_cursor_end()
-        elif key == '\x03':  # Ctrl+C
+        if key == "interrupt":
             raise KeyboardInterrupt
-        elif key == '\x04':  # Ctrl+D (EOF)
+        if key == "eof":
             raise EOFError
-        elif ord(key) >= 32:  # Printable characters
+        if key == "esc":
+            self.clear()
+        elif key in (
+            "left",
+            "right",
+            "up",
+            "down",
+            "home",
+            "end",
+            "backspace",
+            "delete",
+        ):
+            self._move(key)
+        elif key:
             self.insert(key)
-
         return False
-
-
-__all__ = ["InputField", "InputState"]

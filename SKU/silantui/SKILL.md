@@ -1,0 +1,62 @@
+---
+name: silantui
+description: Add SilanTUI 1.x ModernLogger to a Python CLI, CI job or GEM-Bench worker. Use for native Rust logging through PyO3, numbered steps, concurrent progress groups, terminal output and checkpoint recovery.
+---
+
+# Integrate SilanTUI
+
+Identify the command entry point, its unit of work, who owns stdout and how failure reaches the caller. Preserve the host application's exit codes and scheduler.
+
+## Choose the package
+
+Use the project's Python environment and lock a compatible `silantui>=1,<2` wheel. Check the loaded version and location with `python -c "import silantui as s; print(s.__version__, s.__file__)"`. For an unpublished build install the matching local wheel. Older 0.2 releases have different dependencies and APIs.
+
+## Instrument one job
+
+Use a logger per run. Pass it into workers that share the same transcript. Subclass the public Python class to add vocabulary specific to the application. Keep actual rendering in Rust.
+
+```python
+from silantui import ModernLogger
+
+class EvaluationLog(ModernLogger):
+    def begin_split(self, split):
+        self.section(f"Evaluate {split}")
+        self.step("Read responses")
+
+log = EvaluationLog("evaluation", persist=False)
+log.begin_split("validation")
+rows = ["A", "B"]
+with log.progress_bar(len(rows), "Responses") as (progress, task):
+    for row in rows:
+        if not row.strip():
+            raise ValueError("Empty response")
+        progress.advance(task)
+log.success("Validation passed")
+```
+
+Use `section` when the subject changes. It resets the counter. `step` numbers an action, `stage` emphasizes a message without affecting that counter, and `info` records an event. A short job may only need one action and a progress bar. The logger draws the title and rule itself.
+
+## Show parallel work
+
+Create groups from known totals. Advance both counters from the same completion event, once per item. The second argument of `groups.advance` is an additional metric per item. The application owns concurrency.
+
+```python
+from silantui import ModernLogger
+from silantui.logging import ProgressGroups
+
+log = ModernLogger("batch", persist=False)
+groups = ProgressGroups("Encode", [("A", 2), ("B", 1)], metric="Tokens")
+progress, task = log.progress(3, groups)
+with progress:
+    for name, tokens in [("A", 6), ("B", 8), ("A", 5)]:
+        groups.advance(name, tokens)
+        progress.advance(task)
+assert groups.counts == [("A", 2, 11), ("B", 1, 8)]
+```
+
+## Check the integration
+
+- Test regular output and piped output. Piped progress prints a final summary. Reserve stdout for machine data by assigning `log.console = Console(file=sys.stderr)` from `silantui.terminal` when needed.
+- Test one failure. An error record alone leaves the exit status unchanged. Raise the domain error or return a failing code.
+- For persistent runs, omit `persist=False`, record `log.log_path` and retain its adjacent state file. Open with `ModernLogger.resume(path)`, then inspect `resume_progress()` for a pending pair. Reconcile completed item IDs with application storage before scheduling remaining work.
+- For GEM-Bench, change the import first. Preserve existing `progress, task = log.progress(total, description)` and `with progress:` calls. Review any direct access to Rich internals separately.

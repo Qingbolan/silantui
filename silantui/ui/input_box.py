@@ -1,27 +1,15 @@
-from typing import Optional, Callable
-
-from rich.console import Group, Console
-from rich.text import Text
-from rich.table import Table
-from rich.rule import Rule
+from silantui.terminal import Group, Rule, Table, Text
 
 
 class InputBox:
-    """Polymorphic footer input component.
-
-    Renders a minimalist footer (status, rule, input, rule, tips) and
-    provides multiple input strategies:
-      - 'footer': cooked input on the footer line (IME friendly)
-      - 'inline': cbreak char-by-char update via callback (less IME friendly)
-      - 'prompt': regular prompt below UI
-    """
+    """Status, key hints and placement options for the input footer."""
 
     def __init__(
         self,
         *,
         left_label: str = "",
         tips: str = "Type / for commands",
-        footer_offset: int = 2,
+        footer_offset: int = 1,
     ) -> None:
         self.left_label = left_label
         self.tips = tips
@@ -44,13 +32,10 @@ class InputBox:
         info_line = Table.grid(padding=0, expand=True)
         info_line.add_column(justify="left")
         info_line.add_column(justify="right")
-        info_line.add_row(
-            status_text,
-            Text(self.tips, style="dim")
-        )
+        info_line.add_row(status_text, Text(self.tips, style="dim"))
 
         return Group(
-            Rule(style="yellow", characters="─"),  # Top separator line (full width)
+            Rule(style="#47566b"),  # Top separator line (full width)
             info_line,
-            Rule(style="yellow", characters="─"),  # Bottom separator line (full width)
+            Rule(style="#47566b"),  # Bottom separator line (full width)
         )

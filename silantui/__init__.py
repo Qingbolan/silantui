@@ -1,105 +1,50 @@
-"""
-SilanTui
-=======
+"""SilanTUI · Rust terminal toolkit and Python bindings."""
 
-A modern Terminal UI Framework for Python.
+from importlib import import_module
 
-Author: Silan Hu (https://silan.tech)
-License: MIT
+from ._native import __version__ as __version__
+from .logging.modern import ModernLogger as ModernLogger
 
-Build beautiful command-line applications with:
-- Rich UI components (Tables, Panels, Menus, Forms)
-- Flexible command system
-- Real-time displays
-- Internationalization (i18n)
-- Optional AI integration
-
-Core Example:
-    >>> from silantui import UIBuilder, ModernLogger
-    >>> 
-    >>> logger = ModernLogger(name="app")
-    >>> ui = UIBuilder()
-    >>> 
-    >>> ui.table("Data").add_column("Name").add_row("Alice").show()
-    
-Commands Example:
-    >>> from silantui import CommandRegistry
-    >>> 
-    >>> registry = CommandRegistry()
-    >>> 
-    >>> @registry.command("greet", description="Say hello")
-    >>> def greet_cmd(app, args):
-    >>>     print(f"Hello {args}!")
-
-i18n Example:
-    >>> from silantui.i18n import set_language, t
-    >>> 
-    >>> set_language('zh')  # Chinese
-    >>> print(t('welcome'))  # 欢迎
-
-AI Example (Optional):
-    >>> from silantui.integrations.universal_client import UniversalAIClient
-    >>> 
-    >>> client = UniversalAIClient(api_key="key", model="gpt-4")
-    >>> response = client.chat("Hello!")
-"""
-
-from .logging.modern import ModernLogger
-from .core.session import ChatSession, SessionManager
-from .ui.chat_ui import ChatUI
-from .core.command_manager import CommandManager
-from .core.command_system import (
-    CommandRegistry,
-    CommandInfo,
-    CommandBuilder,
-    quick_command,
-    register_builtin_commands
-)
-from .ui.builder import (
-    UIBuilder,
-    UITheme,
-    QuickUI,
-    PanelBuilder,
-    TableBuilder,
-    LayoutBuilder,
-    MenuBuilder,
-    FormBuilder
-)
-from .ui.chat_display import ChatDisplay, LiveChatDisplay
-from .integrations.AIClient import AIClient, PRESET_CONFIGS, get_preset_config
-
-__version__ = "0.3.0"
 __author__ = "Silan Hu"
 __author_email__ = "contact@silan.tech"
 __url__ = "https://silan.tech"
 __license__ = "MIT"
 
-__all__ = [
-    # Core
-    "ModernLogger",
-    "ChatSession",
-    "SessionManager",
-    "ChatUI",
-    "AIClient",
-    "PRESET_CONFIGS",
-    "get_preset_config",
-    # Command System
-    "CommandManager",
-    "CommandRegistry",
-    "CommandInfo",
-    "CommandBuilder",
-    "quick_command",
-    "register_builtin_commands",
-    # UI Builders
-    "UIBuilder",
-    "UITheme",
-    "QuickUI",
-    "PanelBuilder",
-    "TableBuilder",
-    "LayoutBuilder",
-    "MenuBuilder",
-    "FormBuilder",
-    # Chat Display
-    "ChatDisplay",
-    "LiveChatDisplay",
-]
+# Batch jobs can use the native logger without importing the interactive UI.
+_EXPORTS = {
+    "ChatSession": ".core.session",
+    "SessionManager": ".core.session",
+    "ChatUI": ".ui.chat_ui",
+    "CommandManager": ".core.command_manager",
+    "CommandRegistry": ".core.command_system",
+    "CommandInfo": ".core.command_system",
+    "CommandBuilder": ".core.command_system",
+    "quick_command": ".core.command_system",
+    "register_builtin_commands": ".core.command_system",
+    "UIBuilder": ".ui.builder",
+    "UITheme": ".ui.builder",
+    "QuickUI": ".ui.builder",
+    "PanelBuilder": ".ui.builder",
+    "TableBuilder": ".ui.builder",
+    "LayoutBuilder": ".ui.builder",
+    "MenuBuilder": ".ui.builder",
+    "FormBuilder": ".ui.builder",
+    "ChatDisplay": ".ui.chat_display",
+    "LiveChatDisplay": ".ui.chat_display",
+    "AIClient": ".integrations.AIClient",
+    "PRESET_CONFIGS": ".integrations.AIClient",
+    "get_preset_config": ".integrations.AIClient",
+}
+__all__ = ["ModernLogger", *_EXPORTS]
+
+
+def __getattr__(name):
+    if name not in _EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module(_EXPORTS[name], __name__), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))

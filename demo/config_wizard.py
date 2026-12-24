@@ -280,8 +280,8 @@ def show_current_config():
         masked_key = api_key or "Not set"
 
     # Create info table
-    from rich.table import Table
-    table = Table(show_header=False, box=None, padding=(0, 2))
+    from silantui.terminal import Table
+    table = Table(show_header=False, box=None, padding=(0, 1))
     table.add_column(style="cyan bold", justify="right")
     table.add_column(style="white")
 
@@ -303,7 +303,7 @@ if __name__ == "__main__":
         show_current_config()
         ui.console.print()
 
-        from rich.prompt import Confirm
+        from silantui.terminal import Confirm
         if not Confirm.ask("Reconfigure?", default=False):
             ui.console.print("[green]Using existing configuration.[/green]")
             sys.exit(0)

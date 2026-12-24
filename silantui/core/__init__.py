@@ -1,5 +1,6 @@
 """Core domain models for SilanTui."""
 
+from .config import ConfigManager, get_config, set_config
 from .session import ChatSession, SessionManager
 from .command_manager import CommandManager
 from .command_system import (
@@ -11,6 +12,9 @@ from .command_system import (
 )
 
 __all__ = [
+    "ConfigManager",
+    "get_config",
+    "set_config",
     "ChatSession",
     "SessionManager",
     "CommandManager",

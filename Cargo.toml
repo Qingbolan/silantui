@@ -1,0 +1,44 @@
+[package]
+name = "silantui"
+version.workspace = true
+edition = "2024"
+description = "Composable terminal widgets and a streaming conversation workspace"
+license = "MIT"
+authors = ["Silan.Hu <silan.hu@u.nus.edu>"]
+repository = "https://github.com/Qingbolan/silantui"
+include = ["src/**/*.rs", "resources/*.json", "examples/*.rs", "/README.md", "/LICENSE", "tests/*.rs"]
+
+[workspace]
+members = ["bindings"]
+default-members = ["."]
+resolver = "3"
+
+[workspace.package]
+version = "1.0.0"
+
+[dependencies]
+base64 = "0.22"
+miniz_oxide = "0.9"
+anyhow = "1"
+chrono = "0.4"
+figlet-rs = "1"
+url = "2"
+textwrap = "0.16"
+clap = { version = "4", features = ["derive", "env"] }
+crossterm = "0.29"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm", "unstable-rendered-line-info"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+tempfile = "3"
+tui-markdown = { version = "0.3", default-features = false }
+unicode-segmentation = "1"
+unicode-width = "0.2"
+ureq = { version = "2.12", features = ["json"] }
+console = "0.16"
+regex = "1"
+
+[profile.release]
+strip = true
+opt-level = "s"
+lto = "thin"
+codegen-units = 1

@@ -266,7 +266,7 @@ Completion Rate: [{"green" if total > 0 and done / total > 0.7 else "yellow"}]{d
                     .show()
 
                 if choice == "1":
-                    from rich.prompt import Prompt
+                    from silantui.terminal import Prompt
                     title = Prompt.ask("[yellow]Task Title[/yellow]")
                     if title:
                         self.add_task(title)
@@ -288,13 +288,13 @@ Completion Rate: [{"green" if total > 0 and done / total > 0.7 else "yellow"}]{d
 
                 elif choice == "3":
                     self.list_tasks()
-                    from rich.prompt import IntPrompt
+                    from silantui.terminal import IntPrompt
                     task_id = IntPrompt.ask("[yellow]Task ID[/yellow]")
                     self.mark_done(task_id)
 
                 elif choice == "4":
                     self.list_tasks()
-                    from rich.prompt import IntPrompt
+                    from silantui.terminal import IntPrompt
                     task_id = IntPrompt.ask("[yellow]Task ID[/yellow]")
                     self.delete_task(task_id)
 

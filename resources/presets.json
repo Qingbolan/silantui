@@ -1,0 +1,44 @@
+{
+  "openai": {
+    "name": "OpenAI",
+    "base_url": null,
+    "models": [
+      "gpt-4",
+      "gpt-4o",
+      "gpt-5"
+    ]
+  },
+  "ollama": {
+    "name": "Ollama (Local)",
+    "base_url": "http://localhost:11434/v1",
+    "api_key": "ollama",
+    "models": [
+      "llama2",
+      "mistral",
+      "codellama"
+    ]
+  },
+  "lm-studio": {
+    "name": "LM Studio (Local)",
+    "base_url": "http://localhost:1234/v1",
+    "api_key": "lm-studio",
+    "models": [
+      "local-model"
+    ]
+  },
+  "azure": {
+    "name": "Azure OpenAI",
+    "base_url": "https://YOUR_RESOURCE.openai.azure.com/openai/deployments/YOUR_DEPLOYMENT",
+    "models": [
+      "gpt-4",
+      "gpt-35-turbo"
+    ]
+  },
+  "anthropic": {
+    "name": "Anthropic",
+    "base_url": "https://api.anthropic.com/v1",
+    "models": [
+      "claude-sonnet-4-20250514"
+    ]
+  }
+}

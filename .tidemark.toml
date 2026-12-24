@@ -1,0 +1,18 @@
+[release]
+tag_prefix = "v"
+require_annotated_tags = true
+
+[time]
+timezone = "+08:00"
+
+[remote]
+strategy = "local-only"
+name = "origin"
+fallback_to_local = false
+
+[cache]
+enabled = false
+
+[output]
+metadata_suffix = ""
+follow_renames = true

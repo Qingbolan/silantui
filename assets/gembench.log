@@ -1,0 +1,41 @@
+     ______               ____                  __
+    / ____/__  ____ ___  / __ )___  ____  _____/ /_
+   / / __/ _ \/ __ `__ \/ __  / _ \/ __ \/ ___/ __ \
+  / /_/ /  __/ / / / / / /_/ /  __/ / / / /__/ / / /
+  \____/\___/_/ /_/ /_/_____/\___/_/ /_/\___/_/ /_/
+
+  ╭────────────────────────────────── Offline evaluation ──────────────────────────────────╮
+  │ LM-Market   /   4 solutions   /   400 saved responses   /   repeat 0                   │
+  ╰────────────────────────────────────────────────────────────────────────────────────────╯
+    Model  all-MiniLM-L6-v2    Dimensions  384    CPU workers  4
+
+Evaluation pipeline
+   Step 01   Encode 400 responses across 4 solutions
+
+2026-12-24 23:23:44 - Replay - INFO - CPU pool   All 4 workers active
+2026-12-24 23:23:51 - Replay - INFO - Ad-Chat    Embeddings complete      7.0s elapsed
+2026-12-24 23:23:59 - Replay - WARNING - GI-R #93   Found 1 of 2 required sentences. Skipped scoring.
+2026-12-24 23:24:01 - Replay - INFO - GI-R       Embeddings complete     16.7s elapsed
+2026-12-24 23:24:08 - Replay - INFO - GIR-R      Embeddings complete     23.8s elapsed
+2026-12-24 23:24:15 - Replay - INFO - GIR-P      Embeddings complete     30.7s elapsed
+  Sentence embeddings                                                                       100.0%
+  ╺━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╸
+  400 / 400 responses    13.0/s                                                      Elapsed 00:30
+
+  Solution    Progress                                                            Done   Sentences
+  Ad-Chat     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━     100%     100/100       2,057
+  GI-R        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━     100%     100/100       1,693
+  GIR-R       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━     100%     100/100       2,337
+  GIR-P       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━     100%     100/100       2,341
+
+   Step 02   Verify response order and scoring eligibility
+   Step 03   Compute local flow and global coherence for 399 responses
+
+Mean scores
+  Solution                        Scored             Local flow             Global coherence
+  Ad-Chat                        100/100                  38.58                        63.94
+  GI-R                            99/100                  36.40                        63.69
+  GIR-R                          100/100                  35.88                        60.94
+  GIR-P                          100/100                  35.60                        61.06
+
+  ✓ 798 scores   ·   8,428 sentences   ·   Peak concurrency 4   ·   30.84s

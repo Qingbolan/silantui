@@ -1,0 +1,142 @@
+name: Terminal platforms
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested distributions to PyPI from a version tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      receipt: ${{ steps.tide.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install pinned Tide
+        run: cargo install --git https://github.com/Qingbolan/TideMark --rev d0fadb4db3f15e329e9cce2d99a6c629560d045c --locked --bin tide
+      - name: Resolve the checkout once
+        id: tide
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          receipt=$(python scripts/version.py receipt)
+          version=$(jq -r .version <<< "$receipt")
+          if [[ "$PUBLISH" == true && "$GITHUB_REF" != "refs/tags/v$version" ]]; then
+            echo "Run the publication workflow from v$version"
+            exit 1
+          fi
+          echo "receipt=$receipt" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Apply the Tide coordinate for this commit
+        env:
+          TIDE_RECEIPT: ${{ needs.version.outputs.receipt }}
+        run: python scripts/version.py sync
+      - run: rustup update stable --no-self-update
+      - run: cargo test --locked --workspace --all-targets
+      - run: cargo build --locked --release --bin silantui
+      - run: python -m pip install "maturin>=1.8,<2" pytest
+      - name: Build portable Linux wheel
+        if: runner.os == 'Linux'
+        uses: PyO3/maturin-action@v1
+        with:
+          manylinux: "2_17"
+          args: --locked --release --out dist
+      - name: Build native wheel
+        if: runner.os != 'Linux'
+        run: maturin build --locked --release -o dist
+      - run: python -m pip install --no-index --find-links dist --only-binary=":all:" silantui
+      - name: Check installed metadata against Tide
+        working-directory: ${{ runner.temp }}
+        shell: python
+        env:
+          VERSION: ${{ fromJSON(needs.version.outputs.receipt).version }}
+        run: |
+          import os, silantui
+          from importlib.metadata import version
+          assert silantui.__version__ == version("silantui") == os.environ["VERSION"]
+      - name: Test the installed package and downstream CI script outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: python -m pytest -q --import-mode=importlib "${{ github.workspace }}/tests"
+      - name: Build the source distribution once
+        if: matrix.os == 'ubuntu-latest'
+        run: maturin sdist -o dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: python-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: silantui-${{ matrix.os }}
+          path: |
+            target/release/silantui
+            target/release/silantui.exe
+          if-no-files-found: error
+
+  validate:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: python-*
+          merge-multiple: true
+          path: dist
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install twine
+      - name: Check the complete distribution set
+        run: |
+          test "$(find dist -name '*.whl' | wc -l)" -eq 5
+          test "$(find dist -name '*.tar.gz' | wc -l)" -eq 1
+          python -m twine check --strict dist/*
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_type == 'tag'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/silantui/
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: python-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1

@@ -11,10 +11,7 @@ from silantui import (
     CommandRegistry,
     CommandBuilder,
 )
-from rich.table import Table
-from rich.panel import Panel
-from rich.layout import Layout
-from rich.live import Live
+from silantui.terminal import Layout, Live, Panel, Table
 import time
 import random
 from datetime import datetime
@@ -164,7 +161,7 @@ class DataDashboard:
         )
 
         # Use Live updates
-        with Live(layout, refresh_per_second=2, console=self.logger.console) as live:
+        with Live(layout, console=self.logger.console) as live:
             for i in range(20):  # Monitor for 10 seconds
                 # Update data
                 self.data['requests'] += random.randint(10, 50)

@@ -4,7 +4,7 @@ Live Display and Markdown Demo - Demonstrates fixed input box and Markdown rende
 """
 
 from silantui import ModernLogger, ChatDisplay, LiveChatDisplay
-from rich.markdown import Markdown
+from silantui.terminal import Markdown
 import time
 
 
@@ -180,7 +180,7 @@ SilanTui is a modern CLI framework with the following features:
 
 ### 1. Beautiful Terminal UI
 
-- 🎨 Rich-powered interface
+- 🎨 Rust-powered interface
 - 🌈 Gradient themes
 - 📊 Progress bars and tables
 
@@ -268,7 +268,7 @@ def main():
     logger.console.print("4. Run All Demos")
     logger.console.print()
 
-    from rich.prompt import Prompt
+    from silantui.terminal import Prompt
 
     choice = Prompt.ask(
         "[yellow]Please select[/yellow]",

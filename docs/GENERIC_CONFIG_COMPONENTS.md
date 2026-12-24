@@ -268,7 +268,7 @@ python examples/advanced_config_patterns.py
 
 ```python
 from silantui.ui import InputField
-from rich.prompt import IntPrompt
+from silantui.terminal import IntPrompt
 
 class NumberInput(InputField):
     def prompt(self, console, current_value=None):
@@ -385,7 +385,7 @@ Test the components:
 ```bash
 python -c "
 from silantui.ui import ConfigForm
-from rich.console import Console
+from silantui.terminal import Console
 
 form = ConfigForm(title='Test', console=Console())
 form.add_text('key', 'Label', default='value')
@@ -426,6 +426,6 @@ values = form.prompt_all()
 - **Flexible and reusable** design
 - **Easy to extend** with custom fields
 - **Auto-save integration** with ConfigManager
-- **Beautiful terminal UI** with Rich
+- **Terminal panels and tables** rendered by Rust
 
 For complete guide, see [CONFIG_FORM_GUIDE.md](./CONFIG_FORM_GUIDE.md)

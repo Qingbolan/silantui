@@ -1,6 +1,6 @@
 # ConfigForm - Generic Configuration Component Guide
 
-`ConfigForm` is a flexible, reusable component for building interactive configuration interfaces in the terminal using Rich.
+`ConfigForm` is a flexible, reusable component for building interactive configuration interfaces in the terminal using the native Rust renderer.
 
 ## Overview
 
@@ -10,7 +10,7 @@ The component provides:
 - **Auto-load/Auto-save**: Automatic configuration persistence
 - **Chainable API**: Fluent interface for building forms
 - **Validation**: Built-in field validation
-- **Rich Display**: Beautiful terminal rendering with panels and tables
+- **Native display**: Beautiful terminal rendering with panels and tables
 
 ## Components
 
@@ -93,7 +93,7 @@ from silantui.ui import ConfigForm
 form = ConfigForm(
     title="Configuration",
     description="Optional description",
-    console=console,            # Rich Console instance
+    console=console,            # Native Console instance
     config_manager=None,        # Optional ConfigManager
     auto_load=True,            # Load existing values
     auto_save=True,            # Save on changes
@@ -106,7 +106,7 @@ form = ConfigForm(
 
 ```python
 from silantui.ui import ConfigForm
-from rich.console import Console
+from silantui.terminal import Console
 
 console = Console()
 
@@ -460,7 +460,7 @@ from silantui.ui import InputField
 
 class NumberInput(InputField):
     def prompt(self, console, current_value=None):
-        from rich.prompt import IntPrompt
+        from silantui.terminal import IntPrompt
         value = IntPrompt.ask(
             f"[cyan]{self.label}[/cyan]",
             default=current_value or self.default

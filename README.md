@@ -1,497 +1,164 @@
-# SilanTui
+# SilanTUI
 
-**A Modern Terminal UI Framework for Python**
+A Rust terminal toolkit with a streaming chat application, composable Ratatui widgets and a Python package. The native binary runs without Python. The Python package calls the same core through PyO3 and has no Python runtime dependencies. English is the default.
 
-Build beautiful, interactive command-line applications with ease. SilanTui provides powerful UI components, command management, and extensibility - no AI required (but AI integration is optional and easy).
+![SilanTUI running in a 100-column terminal](assets/chat.png)
 
-> **Author**: [Silan Hu](https://silan.tech)  
-> **License**: MIT
+[Python and CI integration](agent.md) · [AI coding skill](SKU/silantui/SKILL.md) · [Tide versioning and PyPI publishing](VERSIONING.md)
 
-## 🌍 Internationalization (i18n)
+## Run locally
 
-SilanTui supports multiple languages out of the box:
+Use a recent stable Rust toolchain. Run from the checkout.
+
+The [platform workflow](.github/workflows/platforms.yml) builds the CLI and tests installed Python wheels on Windows, Linux and macOS. Use a UTF-8 terminal with ANSI support, such as Windows Terminal. On Windows the native logger enables virtual terminal processing. Redirecting output to a file or pipe disables animation. The full-screen CLI waits for input or resize events while idle.
+
+```sh
+cargo run --release -- --demo
+cargo run --release --example benchmark
+cargo run --release --example dashboard
+```
+
+The demo replies locally and skips automatic saves. The benchmark uses sample scores. Press any key to leave the dashboard. To install the binary in Cargo's bin directory, run `cargo install --path . --locked`.
+
+| Control | Action |
+| --- | --- |
+| `/`, ↑ ↓, Tab | Filter commands, move the selection and complete it |
+| Enter, Ctrl+J | Send a message, insert a newline |
+| ↑ on empty input | Recall earlier input |
+| PgUp, PgDn, End on empty input | Review history and return to the latest response |
+| Esc while streaming | Stop displaying the reply and recover the prompt for editing |
+| `/theme` | Cycle Aurora, Ember and Paper |
+| `/list`, `/load ID`, `/save`, `/export` | Browse sessions, resume, save or export Markdown |
+| `/help`, `/exit`, `/bye` | Browse help, confirm exit or quit immediately |
+
+[View the command palette](assets/palette.png) · [More CLI options and provider setup](QUICKSTART.md)
+
+## Use the Rust library
+
+Add `silantui` as a path dependency in your application. The crate re-exports Ratatui so your widgets and terminal use the same types.
+
+```rust
+use silantui::{Level, ModernLogger};
+
+fn main() -> std::io::Result<()> {
+    let mut log = ModernLogger::terminal(Level::Info);
+    log.banner("Silan", "Retrieval", "Local evaluation", "slant")?;
+    log.stage("Process queries")?;
+    log.section("Retrieval")?;
+    log.step("Score three queries")?;
+    {
+        let mut progress = log.progress(3, "Scoring");
+        for _ in 0..3 {
+            progress.advance(1)?;
+        }
+    }
+    log.success("Finished")
+}
+```
+
+- [Native logging](examples/benchmark.rs) writes to a terminal, file or any Rust writer. A progress handle owns the output until completion or drop.
+- [Dashboard](examples/dashboard.rs) uses `LiveDisplay` to restore the terminal automatically. `UIBuilder` creates panels, tables, layouts, selectable menus, typed forms and gauges.
+- [Conversation controller](src/app.rs) shares command dispatch, streaming and persistence across both CLI frontends. [ChatView](src/ui/chat.rs) renders a conversation in an existing Ratatui frame.
+- [Library tests](tests/core.rs) show how to register commands, extend translations, import previous session files and render to an in-memory terminal.
+
+![Rust logger output](assets/logger-rs.png)
+
+## Use the Python package
+
+To install a local 1.0.0 distribution from another repository, run `python -m pip install --only-binary=:all: --no-index --find-links /path/to/silantui/dist silantui==1.0.0`. When the release is on PyPI, the version pin alone is sufficient. See the [CI consumer](examples/ci_check.py) for a subclass that returns a failing exit status when a configuration file is invalid.
+
+For development, build in a virtual environment with Rust installed. Maturin compiles the extension as part of installation.
+
+```sh
+python -m pip install -e '.[dev]'
+python examples/benchmark.py
+python examples/config_example.py
+```
+
+The Python `ModernLogger` accepts the 19 public methods of the GEM-Bench benchmark logger. Existing subclasses can keep `self.stage(...)`, `self.section(...)`, `self.table(...)`, `self.progress(...)` and `self.tmp_progress(...)`. Progress methods return a native (Progress, task_id) pair. The Rust API uses a scoped progress handle. [Compare the Python example](examples/benchmark.py) and [its output](assets/logger.png).
 
 ```python
-from silantui.i18n import set_language, t
+from silantui import ModernLogger
 
-# Set language
-set_language('zh')  # Chinese
-set_language('en')  # English (default)
-set_language('es')  # Spanish
-set_language('fr')  # French
-set_language('ja')  # Japanese
-
-# Use translations
-print(t('welcome'))      # Outputs in current language
-print(t('success'))      # Translated success message
-print(t('command.help')) # Translated command help
+log = ModernLogger(name="evaluation")
+log.section("Retrieval")
+log.step("Score three queries")
+progress, task_id = log.progress(total=3, description="Scoring")
+with progress:
+    for _ in range(3):
+        progress.advance(task_id)
+log.success("Finished")
 ```
 
-See [examples/i18n_demo.py](examples/i18n_demo.py) for a complete example.
+Rust renders the banner, panels, tables, progress, XML streams and log records. The default panel padding is zero rows and one column. The built-in banner fonts are slant, standard, small and big. Narrow terminals use the project name when the artwork would wrap.
 
-## 🎯 What is SilanTui?
+Import Console, Progress, Table and Text from silantui.terminal. These are native objects. Code that directly accessed Rich internals needs to use the native types. Normal progress writes a single summary to pipes. Temporary progress leaves no output. The rich_tracebacks flag controls exception styling without installing a global exception hook.
 
-SilanTui is a **UI-first CLI framework** that makes it simple to create professional terminal applications. Think of it as a toolkit for building TUIs (Text User Interfaces) with:
+A section groups related actions. Calling `section("Evaluation")` resets the counter and the next `step("Encode responses")` prints Step 01 directly below it. Use progress to count responses within that action. The optional `stage(message)` emphasizes an event and leaves the counter unchanged. See [the logger guide](agent.md) for subclassing, parallel work and recovery.
 
-- Beautiful, Rich-based components
-- Intuitive command systems
-- Flexible layouts and displays
-- Easy customization
+In [Ghostty](https://ghostty.org/docs/features) and [Kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol/), Rust draws a rounded tab behind the selectable title. Its sloped edge curves into a thin line along the bottom of the row. Other color terminals, tmux, screen and active progress regions use a single-line color band. Narrow terminals and plain output use a text heading. Set `SILANTUI_GRAPHICS=off` to disable graphics or `SILANTUI_GRAPHICS=kitty` to opt into the Kitty graphics protocol on a compatible terminal.
 
-**AI integration is just one of many possible use cases.**
+Run `python examples/bench_logger.py` to measure four groups and 10,000 updates with an in-memory sink. Python live progress renders at 10 Hz with an immediate final frame. Use `progress.refresh()` for an explicit redraw. Resizing changes the active region, including the group breakdown and activity tail. Previously printed scrollback stays in terminal history.
 
-## ✨ Core Features
+### Save and resume a run
 
-### 🎨 UI Components
-- **ModernLogger** - Advanced logging with colors, progress bars, and formatting
-- **UIBuilder** - Fluent API for Panels, Tables, Menus, Forms, and Layouts
-- **ChatDisplay** - Fixed-bottom input with scrollable content
-- **LiveDisplay** - Real-time updating layouts without flicker
+Python `ModernLogger()` and Rust `ModernLogger::terminal(...)` create a UTF-8 transcript under `~/.silantui/logs/` or `$SILANTUI_HOME/logs/`. The transcript contains logger output, including messages, headings, tables and progress summaries. Use `log.log_path` to locate it. Treat these files as private if your logs contain sensitive data. Set `persist=False` in Python to disable file output. Rust `ModernLogger::new(writer, level)` uses only the supplied writer unless you attach a `LogFile`.
 
-### 🎮 Command System
-- **3 Ways to Register** - Decorators, Builders, or Quick functions
-- **Command Categories** - Organize commands by function
-- **Aliases Support** - Create shortcuts for any command
-- **Help Generation** - Automatic help text and documentation
-
-### 🔧 Extensibility
-- **Custom Themes** - Define your own color schemes
-- **Plugin Architecture** - Easy to extend and customize
-- **Session Management** - Save/load application state
-- **Configuration** - Flexible config system
-
-### 🤖 Optional AI Integration
-- **Universal AI Client** - Works with OpenAI, Anthropic, Ollama, or any compatible API
-- **Custom BaseURL** - Point to any API endpoint
-- **Streaming Support** - Real-time response display
-- **Markdown Rendering** - Beautiful AI response formatting
-
-## 📦 Installation
-
-```bash
-pip install silantui
-```
-
-Or from source:
-
-```bash
-git clone https://github.com/yourusername/silantui.git
-cd silantui
-pip install -e .
-```
-
-## 🚀 Quick Start
-
-### Example 1: Simple Dashboard
+Set `log_file=path` to choose a location. Each log rotates at 5 MiB and keeps three backups by default. Separate runs have separate files. Keep the adjacent `.log.state.json` file with the transcript when moving a run. It stores the latest section, step, elapsed time and one unfinished non-transient task including any group counts. Progress updates save at most once a second, with additional saves on start, context exit and `progress.checkpoint()`. A hard stop can lose updates since the last checkpoint.
 
 ```python
-from silantui import ModernLogger, UIBuilder
+from silantui import ModernLogger
 
-logger = ModernLogger(name="dashboard")
-ui = UIBuilder(console=logger.console)
+log = ModernLogger(log_file="evaluation.log")
+log.section("Retrieval")
+log.step("Encode queries")
+with log.progress_bar(10, "Encoding") as (progress, task):
+    progress.advance(task, 7)
 
-# Create a beautiful table
-ui.table("User Data") \
-    .add_column("Name", style="cyan") \
-    .add_column("Status", style="green") \
-    .add_row("Alice", "Active") \
-    .add_row("Bob", "Inactive") \
-    .show()
-
-# Create an info panel
-ui.panel("Welcome", "This is your dashboard!") \
-    .border("cyan") \
-    .show()
+# In a later process
+log = ModernLogger.resume("evaluation.log")
+pending = log.resume_progress()
+if pending is not None:
+    progress, task = pending
+    with progress:
+        remaining = progress.tasks[task].total - progress.tasks[task].completed
+        progress.advance(task, remaining)
+log.step("Score results")
 ```
 
-### Example 2: Interactive Menu
+Resume appends to the original transcript. A plain log without a checkpoint can be reopened for appending. Inspect `log.current_section`, `log.step_number` and, for grouped tasks, `progress.groups.counts` (name, completed, metric). Rust callers can use `LogFile::resume`, `logger.restore` and `logger.resume_progress()`. A checkpoint records display state. Persist completed item IDs and outputs separately when resuming real concurrent work, since workers can finish out of order.
+
+Read the [Python component guides](docs/README.md) for customization.
+
+### Comparing concurrent workloads
+
+[Watch a GEM-Bench run](assets/gembench.mp4), [inspect the final scores](assets/gembench-scores.png) or [read its transcript](assets/gembench.log). The [replay script](examples/gembench_replay.py) uses a local GEM-Bench checkout, its Python dependencies, saved responses and a cached all-MiniLM-L6-v2 model. Use `--details PATH` to save initialization and metric logs separately. The default keeps these messages in the terminal.
+
+Pass `ProgressGroups` as the task description to display aggregate and per-group counts. Each worker records the group and its measured value. The scheduler advances its task as usual. The group sizes must sum to the task total. On narrow terminals the single progress line stays visible.
 
 ```python
-from silantui import UIBuilder
+from silantui import ModernLogger
+from silantui.logging import ProgressGroups
 
-ui = UIBuilder()
-
-choice = ui.menu("Main Menu") \
-    .add_item("1", "Start", description="Start the application") \
-    .add_item("2", "Settings", description="Configure options") \
-    .add_separator() \
-    .add_item("3", "Exit") \
-    .show()
-
-print(f"You selected: {choice}")
+log = ModernLogger()
+log.banner("GemBench", "Offline evaluation", "Two responses")
+groups = ProgressGroups("Embedding", [("A", 1), ("B", 1)], "responses", "Sentences")
+progress, task_id = log.progress(2, groups)
+with progress:
+    for name, sentences in [("A", 12), ("B", 17)]:
+        groups.advance(name, sentences)
+        progress.advance(task_id)
 ```
 
-### Example 3: Custom Commands
+## Verify
 
-```python
-from silantui import CommandRegistry, ModernLogger
-
-registry = CommandRegistry()
-logger = ModernLogger(name="app")
-
-@registry.command("greet", description="Say hello", aliases=["hi"])
-def greet_command(app, args):
-    logger.success(f"Hello, {args}!")
-
-@registry.command("stats", description="Show statistics")
-def stats_command(app, args):
-    logger.info("Statistics: ...")
-
-# Execute commands
-registry.execute("greet", None, "World")
-registry.show_help(logger.console)
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --all-targets
+python -m pytest -q
 ```
 
-### Example 4: AI Chat (Optional)
+The HTTP tests use loopback servers and require no account. Rebuild the Python extension after changing Rust code.
 
-```python
-from silantui import LiveChatDisplay
-from silantui.integrations.universal_client import UniversalAIClient
-
-# Works with OpenAI, Ollama, or any compatible API
-client = UniversalAIClient(
-    api_key="your-key",
-    base_url="http://localhost:11434/v1",  # Optional: use local Ollama
-    model="llama2"
-)
-
-display = LiveChatDisplay()
-display.start()
-
-# Add messages
-display.add_user_message("Hello!")
-
-# Stream AI response
-display.start_assistant_message()
-for chunk in client.chat_stream("Hello!"):
-    display.append_streaming(chunk)
-display.finish_assistant_message()
-
-display.stop()
-```
-
-## 📚 Complete Examples
-
-SilanTui includes full-featured example applications:
-
-### 1. Dashboard App
-```bash
-python examples/dashboard_app.py
-```
-Real-time data dashboard with live monitoring, charts, and statistics.
-
-### 2. Task Manager
-```bash
-python examples/task_manager.py
-```
-Complete task management application with persistence, filtering, and statistics.
-
-### 3. AI Chat (Optional)
-```bash
-# With OpenAI
-export OPENAI_API_KEY=your-key
-python examples/ai_chat_app.py
-
-# With Ollama (local)
-python examples/ai_chat_app.py --preset ollama --model llama2
-
-# With custom API
-python examples/ai_chat_app.py --base-url http://your-api.com/v1 --model your-model
-```
-
-## 🎬 Showcase
-
-### Interactive Chat Interface
-
-SilanTui provides a beautiful, modern chat interface with real-time streaming, alternate screen mode, and smooth animations:
-
-![Chat Demo 1](https://github.com/Qingbolan/easy-cli/blob/main/assets/chat-demo-1.png)
-*Clean, minimalist chat interface with streaming responses*
-
-![Chat Demo 2](https://github.com/Qingbolan/easy-cli/blob/main/assets/chat-demo-2.png)
-*Real-time message streaming with metadata display*
-
-![Chat Demo 3](https://github.com/Qingbolan/easy-cli/blob/main/assets/chat-demo-3.png)
-*Full conversation flow with markdown rendering*
-
-Features demonstrated:
-- 🎨 Alternate screen mode for isolated UI experience
-- ⚡ Real-time streaming with frame merging
-- 📝 Markdown rendering for formatted responses
-- 🎯 Bottom-aligned chat with scrollable history
-- 💬 Fixed input area with IME support
-- ⏱️ Response timing and metadata display
-
-## 🎨 UI Components Guide
-
-### Tables
-
-```python
-from silantui import UIBuilder
-
-ui = UIBuilder()
-
-table = ui.table("User List")
-table.add_column("ID", style="cyan", width=5)
-table.add_column("Name", style="green")
-table.add_column("Email", style="yellow")
-
-table.add_row("1", "Alice", "alice@example.com")
-table.add_row("2", "Bob", "bob@example.com")
-
-table.show()
-```
-
-### Panels
-
-```python
-panel = ui.panel("Title", "Content here") \
-    .border("cyan") \
-    .padding((2, 4)) \
-    .expand(True) \
-    .build()
-```
-
-### Forms
-
-```python
-results = ui.form("User Settings") \
-    .add_field("name", "Name", required=True) \
-    .add_field("age", "Age", field_type="int") \
-    .add_field("theme", "Theme", field_type="choice",
-              choices=["light", "dark"]) \
-    .show()
-```
-
-### Layouts
-
-```python
-layout = ui.layout("root") \
-    .split_column("header", "main", "footer") \
-    .update("header", "Header Content") \
-    .update("main", "Main Content") \
-    .update("footer", "Footer Content") \
-    .show()
-```
-
-### Live Display
-
-```python
-from silantui import LiveChatDisplay
-
-display = LiveChatDisplay()
-display.start()
-
-display.add_user_message("Hello!")
-display.start_assistant_message()
-display.append_streaming("Response...")
-display.finish_assistant_message()
-
-display.stop()
-```
-
-## 🎯 Command System
-
-### Method 1: Decorator (Recommended)
-
-```python
-from silantui import CommandRegistry
-
-registry = CommandRegistry()
-
-@registry.command(
-    "deploy",
-    description="Deploy application",
-    aliases=["d"],
-    category="Operations",
-    requires_args=True
-)
-def deploy_command(app, args):
-    print(f"Deploying to {args}...")
-```
-
-### Method 2: Builder Pattern
-
-```python
-from silantui import CommandBuilder
-
-cmd = CommandBuilder("backup") \
-    .description("Backup data") \
-    .aliases(["bk"]) \
-    .category("Operations") \
-    .handler(lambda app, args: print("Backing up...")) \
-    .build()
-
-registry.register(cmd)
-```
-
-### Method 3: Quick Register
-
-```python
-from silantui import quick_command
-
-quick_command(
-    registry,
-    "status",
-    lambda app, args: print("Status: OK"),
-    description="Show status",
-    aliases=["st"]
-)
-```
-
-## 🤖 AI Integration (Optional)
-
-SilanTui supports multiple AI providers through a universal client:
-
-### OpenAI
-
-```python
-from silantui.integrations.universal_client import UniversalAIClient
-
-client = UniversalAIClient(
-    api_key="sk-...",
-    model="gpt-4"
-)
-```
-
-### Ollama (Local)
-
-```python
-client = UniversalAIClient(
-    api_key="ollama",
-    base_url="http://localhost:11434/v1",
-    model="llama2"
-)
-```
-
-### Azure OpenAI
-
-```python
-client = AIClient(
-    api_key="your-key",
-    base_url="https://YOUR_RESOURCE.openai.azure.com/openai/deployments/YOUR_DEPLOYMENT",
-    model="gpt-4"
-)
-```
-
-### Any Custom API
-
-```python
-client = AIClient(
-    api_key="your-key",
-    base_url="https://your-api.com/v1",
-    model="your-model"
-)
-```
-
-## 🎨 Custom Themes
-
-```python
-from silantui import UITheme, UIBuilder
-
-theme = UITheme(
-    primary="magenta",
-    secondary="cyan",
-    success="bright_green",
-    warning="bright_yellow",
-    error="bright_red"
-)
-
-ui = UIBuilder(theme=theme)
-```
-
-## 📖 Documentation
-
-- **[CUSTOMIZATION_GUIDE.md](CUSTOMIZATION_GUIDE.md)** - Complete customization guide
-- **[UI_ENHANCEMENT_NOTES.md](UI_ENHANCEMENT_NOTES.md)** - UI features documentation
-- **[examples/](examples/)** - Full application examples
-
-## 🎯 Use Cases
-
-SilanTui is perfect for:
-
-- **System Administration Tools** - Server management, monitoring dashboards
-- **Development Tools** - Build tools, deployment scripts, code generators
-- **Data Processing** - ETL pipelines, data analysis tools
-- **Interactive Applications** - Games, tutorials, wizards
-- **AI Applications** - Chatbots, code assistants, content generators (optional)
-
-## 🏗️ Architecture
-
-```
-SilanTui Framework
-├── Core UI Components
-│   ├── ModernLogger      # Logging & output
-│   ├── UIBuilder         # Component builder
-│   ├── ChatDisplay       # Chat interface
-│   └── LiveDisplay       # Real-time updates
-│
-├── Command System
-│   ├── CommandRegistry   # Command management
-│   ├── CommandBuilder    # Fluent command API
-│   └── CommandManager    # Alias management
-│
-├── Optional Features
-│   ├── AI Client         # Universal AI integration
-│   ├── SessionManager    # State persistence
-│   └── ThemeSystem       # Color customization
-│
-└── Examples
-    ├── Dashboard         # Data visualization
-    ├── Task Manager      # CRUD application
-    └── AI Chat           # Optional AI app
-```
-
-## 🤝 Contributing
-
-Contributions are welcome! SilanTui is designed to be a general-purpose UI framework.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## 📄 License
-
-MIT License - see [LICENSE](LICENSE)
-
-Copyright (c) 2024 [Silan Hu](https://silan.tech)
-
-## Author
-
-**Silan Hu**
-
-- Website: [silan.tech](https://silan.tech)
-- GitHub: [@Qingbolan](https://github.com/Qingbolan)
-
-## 🙏 Acknowledgments
-
-- Built with [Rich](https://github.com/Textualize/rich) by Will McGugan
-- Inspired by modern TUI frameworks
-- ASCII art by [pyfiglet](https://github.com/pwaller/pyfiglet)
-
-## 🗺️ Roadmap
-
-- [x] Core UI components (Tables, Panels, Menus, Forms)
-- [x] Command system with multiple registration methods
-- [x] Live display with fixed layouts
-- [x] Internationalization (i18n) support
-- [x] Optional AI integration with multiple providers
-- [ ] More UI components (charts, graphs, trees)
-- [ ] Plugin system
-- [ ] Advanced configuration management
-- [ ] Testing utilities and examples
-- [ ] Documentation site
-- [ ] More example applications
-- [ ] Performance optimizations
-
----
-
-**Build beautiful CLI applications with ease!** 🚀
-
-```bash
-pip install silantui
-```
-
-Made with ❤️ by [Silan Hu](https://silan.tech)
+[MIT license](LICENSE) · Silan Hu

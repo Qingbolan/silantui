@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from silantui.ui import UIBuilder
 from silantui.core import get_config
-from rich.prompt import Confirm
+from silantui.terminal import Confirm
 
 
 def check_configuration() -> tuple[bool, dict]:
@@ -70,9 +70,9 @@ def show_welcome(ui: UIBuilder):
 
 def show_current_config(ui: UIBuilder, config: dict):
     """Show current configuration."""
-    from rich.table import Table
+    from silantui.terminal import Table
 
-    table = Table(show_header=False, box=None, padding=(0, 2))
+    table = Table(show_header=False, box=None, padding=(0, 1))
     table.add_column(style="cyan bold", justify="right")
     table.add_column(style="white")
 

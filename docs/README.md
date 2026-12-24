@@ -27,7 +27,7 @@ Complete documentation for SilanTui - A modern, elegant CLI framework for buildi
 
 ### Practical Examples
 
-3. **[Examples Directory](../examples/README.md)** - **Hands-on Learning**
+3. **[Examples Directory](../examples/)** - **Hands-on Learning**
    - API configuration setup
    - Simple form examples
    - Advanced patterns
@@ -44,7 +44,7 @@ Complete documentation for SilanTui - A modern, elegant CLI framework for buildi
 
 ```python
 from silantui.ui import ConfigForm
-from rich.console import Console
+from silantui.terminal import Console
 
 console = Console()
 
@@ -198,7 +198,7 @@ python examples/test_components.py
 ### For Beginners
 
 1. [Quick Start Guide](../QUICKSTART.md)
-2. [Examples README](../examples/README.md)
+2. [Examples README](../examples/)
 3. Run `python examples/simple_config_form.py`
 4. [Generic Components Overview](./GENERIC_CONFIG_COMPONENTS.md)
 
@@ -242,7 +242,7 @@ Yes! See: [examples/](../examples/)
 
 ## Support
 
-- **Examples**: See [examples/README.md](../examples/README.md)
+- **Examples**: See [examples/README.md](../examples/)
 - **API Reference**: See [CONFIG_FORM_GUIDE.md](./CONFIG_FORM_GUIDE.md)
 - **Issues**: [GitHub Issues](https://github.com/Qingbolan/silantui/issues)
 

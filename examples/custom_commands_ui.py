@@ -189,11 +189,11 @@ def main():
     logger.section("Example 8: Layout management")
 
     # Three-column layout
-    from rich.panel import Panel as RichPanel
+    from silantui.terminal import Panel
 
-    left = RichPanel("Left Content\n\nMenu Item 1\nMenu Item 2\nMenu Item 3", border_style="cyan")
-    center = RichPanel("Center Content\n\nThis is the main content area\nCan display conversations or other information", border_style="green")
-    right = RichPanel("Right Content\n\nStatus Info\nSystem Alerts", border_style="yellow")
+    left = Panel("Left Content\n\nMenu Item 1\nMenu Item 2\nMenu Item 3", border_style="cyan")
+    center = Panel("Center Content\n\nThis is the main content area\nCan display conversations or other information", border_style="green")
+    right = Panel("Right Content\n\nStatus Info\nSystem Alerts", border_style="yellow")
 
     quick_ui.three_column_layout(left, center, right, left_size=20, right_size=20)
     logger.print()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test SimpleChatDisplay - no Live component version."""
+"""Test ChatDisplay - no Live component version."""
 
 import sys
 import time
@@ -8,8 +8,8 @@ from pathlib import Path
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from rich.console import Console
-from silantui.ui import SimpleChatDisplay
+from silantui.terminal import Console
+from silantui.ui import ChatDisplay
 
 
 def simulate_streaming(text: str, delay: float = 0.05):
@@ -21,18 +21,14 @@ def simulate_streaming(text: str, delay: float = 0.05):
 
 
 def main():
-    """Test SimpleChatDisplay"""
+    """Test ChatDisplay"""
     console = Console()
 
     # Create chat display
-    chat = SimpleChatDisplay(
-        console=console,
-        role="Assistant",
-        mode="chat"
-    )
+    chat = ChatDisplay(console=console, role="Assistant", mode="chat")
 
     # Start display
-    chat.start()
+    chat.show()
 
     # Simulate conversation
     time.sleep(2)
@@ -64,7 +60,7 @@ def main():
     chat.finish_assistant_message()
     time.sleep(2)
 
-    console.print("\n[green]✓ Test completed! SimpleChatDisplay works correctly.[/green]\n")
+    console.print("\n[green]✓ Test completed! ChatDisplay works correctly.[/green]\n")
 
 
 if __name__ == "__main__":

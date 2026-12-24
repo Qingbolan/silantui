@@ -1,0 +1,5 @@
+  23:23:44 INFO     Initialized Embedding with model: Sentence-Transformers/all-MiniLM-L6-v2
+  Evaluating local_flow...  ────────────────────────────────────────────────────────────────
+  ✓ local_flow evaluate finished!
+  Evaluating global_coherence...  ──────────────────────────────────────────────────────────
+  ✓ global_coherence evaluate finished!

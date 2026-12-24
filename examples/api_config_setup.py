@@ -6,7 +6,7 @@ using the generic ConfigForm component.
 
 from silantui.ui.config_input import ConfigForm, TextInput, TableSelectInput
 from silantui.core import get_config
-from rich.console import Console
+from silantui.terminal import Console
 
 
 def create_openai_config_form(console: Console) -> ConfigForm:
@@ -133,7 +133,7 @@ def main():
     console.print("2. Anthropic")
     console.print("3. Custom API")
 
-    from rich.prompt import Prompt
+    from silantui.terminal import Prompt
     choice = Prompt.ask("\nEnter choice", choices=["1", "2", "3"], default="1")
 
     # Create appropriate form
@@ -154,7 +154,7 @@ def main():
         console.print("\n[yellow]Existing configuration found:[/yellow]")
         console.print(form.render_panel())
 
-        from rich.prompt import Confirm
+        from silantui.terminal import Confirm
         if not Confirm.ask("\nUpdate configuration?", default=True):
             console.print("[dim]Configuration unchanged.[/dim]")
             return

@@ -1,232 +1,46 @@
-# SilanTui - Quick Start Guide
+# SilanTUI quick start
 
-## 🚀 Installation (3 steps)
-
-```bash
-# 1. Extract
-tar -xzf silantui.tar.gz
-cd silantui
-
-# 2. Install
-pip install -e .
-
-# 3. Run
-export LLM_API_KEY="your-api-key"
-silantui
+```sh
+cargo build --release --locked
+./target/release/silantui --demo
+./target/release/silantui /help
+./target/release/silantui --help
 ```
 
-## 🎯 First Chat
+Use `--demo` to explore without credentials. Explicit `/save` and `/export` still write to disk. For a separate demo directory, set `SILANTUI_HOME` to a fresh directory.
 
-Once installed, just type:
+## Connect a model
 
-```bash
-silantui
+Set the provider's credential in your environment before starting. The CLI accepts `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or the shared `LLM_API_KEY`. Specify the provider explicitly when using a shared key.
+
+```sh
+./target/release/silantui --provider anthropic --model claude-sonnet-4-20250514
+./target/release/silantui --provider openai --model gpt-4o
+./target/release/silantui --provider openai --base-url http://localhost:11434/v1 --model llama2
 ```
 
-Then start chatting! Type `/help` to see all commands.
+For custom endpoints the CLI uses `--api-key` or `LLM_API_KEY`. Leave both unset when using a local server without authentication. Only use a trusted endpoint. The client sends the system prompt and current conversation history with each turn. `/model` changes the model name within the selected protocol. Restart to change the provider or endpoint.
 
-## 🔧 Create Custom Commands
+The CLI stores completed conversations as JSON in `~/.silantui/sessions` and Markdown exports alongside them. `SILANTUI_HOME` changes the CLI root. The Python `SessionManager()` retains its original `~/.ai_cli/sessions` default. Pass a directory explicitly to share sessions with the CLI.
 
-### Quick Method
+## Interaction
 
-```bash
-# Create shortcuts
-silantui --add-alias chat "silantui"
-silantui --add-alias ai "silantui --model claude-sonnet-4-20250514"
-silantui --add-alias code "silantui --system 'You are a coding assistant'"
+- Use `--theme aurora`, `--theme ember` or `--theme paper`. The terminal's font and color support affect the result. For a color preview, use a true-color terminal with `NO_COLOR` unset.
+- English is the default. Use `--lang zh` for Chinese chat labels and palette descriptions. The translation catalog also includes English, Japanese, French and Spanish. Missing strings use English.
+- The live UI uses the alternate screen. `--locked` also captures mouse scrolling. `--traditional` keeps output in shell scrollback and works with redirected input.
+- `--input-mode prompt` uses single-line input. Multiline input supports Ctrl+J and Shift+Enter on terminals that report modified Enter.
+- `--input-label`, `--input-tips`, `--input-reserve-lines` and `--footer-offset` customize the composer.
 
-# Now use them
-chat        # Quick chat
-ai          # With specific model
-code        # Coding assistant
+## Shortcuts
+
+Slash aliases expand inside SilanTUI. The CLI only resolves registered commands. Launch profiles are stored separately as entries with model and system settings in the same `commands.json` file.
+
+```sh
+./target/release/silantui --add-alias warm '/theme ember'
+./target/release/silantui --list-aliases
+./target/release/silantui --demo
+# Type /warm then /bye
+./target/release/silantui --remove-alias warm
 ```
 
-### Interactive Setup
-
-```bash
-silantui --setup-aliases
-```
-
-This will guide you through:
-1. Adding/removing aliases
-2. Installing to shell config (.bashrc/.zshrc)
-3. Creating executable scripts
-
-## 📝 Common Aliases
-
-```bash
-# Quick shortcuts
-silantui --add-alias chat "silantui"
-silantui --add-alias ai "silantui"
-
-# Model selection
-silantui --add-alias sonnet "silantui --model claude-sonnet-4-20250514"
-silantui --add-alias opus "silantui --model claude-opus-4-20250514"
-
-# Specialized assistants
-silantui --add-alias code "silantui --system 'You are a coding assistant'"
-silantui --add-alias write "silantui --system 'You are a creative writer'"
-silantui --add-alias teach "silantui --system 'You are a teacher'"
-```
-
-## 💬 In-Chat Commands
-
-Once in a chat session:
-
-```
-/help            - Show all commands
-/new             - Start new conversation
-/list            - See saved conversations
-/export          - Save as Markdown
-/model opus      - Switch to Opus model
-/system <text>   - Set system prompt
-/exit            - Quit
-```
-
-## 🐍 Python API
-
-```python
-from silantui import AIClient, ModernLogger
-
-# Simple usage
-logger = ModernLogger(name="demo")
-client = AIClient(api_key="your-key", logger=logger)
-
-# Stream response with beautiful UI
-response = client.chat_stream_with_logger(
-    "Tell me a joke",
-    stream_title="Comedy Time"
-)
-
-# Command aliases
-from silantui import CommandManager
-cm = CommandManager()
-cm.add_alias("mychat", "silantui")
-```
-
-## 🎨 Three Ways to Use Aliases
-
-### 1. Shell Config (Best for daily use)
-
-```bash
-silantui --setup-aliases
-# Choose option 3: "Install to shell config"
-source ~/.bashrc  # or ~/.zshrc
-
-# Now use anywhere
-chat
-ai
-code
-```
-
-### 2. Executable Scripts (Cross-shell)
-
-```bash
-silantui --setup-aliases
-# Choose option 4: "Create executable aliases"
-
-# Works in any shell
-chat
-ai
-```
-
-### 3. Command Line (Quick)
-
-```bash
-silantui --add-alias myname "silantui --model opus"
-myname  # If in PATH
-```
-
-## 📦 What You Get
-
-- ✅ Beautiful terminal UI with Rich
-- ✅ Streaming AI responses
-- ✅ Automatic session saving
-- ✅ Markdown rendering
-- ✅ Custom command aliases
-- ✅ Progress bars & indicators
-- ✅ Export conversations
-- ✅ Python API access
-
-## 🔑 Get API Key
-
-Refer to the project homepage for provider setup details: https://github.com/Qingbolan/silan-tui
-
-## 🐛 Troubleshooting
-
-### Command not found
-
-```bash
-# Make sure you installed
-pip install -e .
-
-# Check installation
-which silantui
-
-# Reinstall if needed
-pip uninstall silantui
-pip install -e .
-```
-
-### Alias not working
-
-```bash
-# For shell aliases, reload config
-source ~/.bashrc  # or ~/.zshrc
-
-# For executable aliases, check PATH
-echo $PATH | grep ".local/bin"
-
-# Add to PATH if missing
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-### API Key Error
-
-```bash
-# Set environment variable
-export LLM_API_KEY="your-key"
-
-# Or pass as argument
-silantui --api-key "your-key"
-```
-
-## 📚 Next Steps
-
-1. **Run examples**: `python examples/basic_chat.py`
-2. **Read full docs**: Check `README.md`
-3. **Customize**: Create your own aliases
-4. **Build apps**: Use the Python API
-
-## 💡 Pro Tips
-
-1. **Create role-specific commands**:
-   ```bash
-   silantui --add-alias debug "silantui --log-level debug"
-   silantui --add-alias teacher "silantui --system 'Explain like I am 5'"
-   ```
-
-2. **Use shorter names**:
-   ```bash
-   silantui --add-alias c "silantui"
-   silantui --add-alias a "silantui --model opus"
-   ```
-
-3. **Combine options**:
-   ```bash
-   silantui --add-alias dev "silantui --model opus --log-level debug"
-   ```
-
-## 🎉 You're Ready!
-
-Start chatting:
-```bash
-silantui
-```
-
-Or with your custom command:
-```bash
-chat
-```
-
-Enjoy SilanTui! 🚀
+To launch a profile created with Python's `CommandManager.add_command`, use `silantui --profile NAME`.
