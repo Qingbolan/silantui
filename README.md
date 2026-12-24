@@ -43,14 +43,24 @@ SilanTUI keeps live counters and worker messages together. In the run above, one
 
 ## Quickstart
 
-Install the [1.1.0 release](https://github.com/Qingbolan/silantui/releases/tag/v1.1.0) in a fresh Python environment. Pip picks the matching wheel for CPython 3.8+ on Linux or macOS (x86-64 and Arm64) and Windows (x86-64). No Rust toolchain or GitHub CLI is needed.
+### Python
+
+Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.1.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
+
+```sh
+python -m pip install silantui==1.1.0
+```
+
+For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use the tagged crate](#rust).
+
+<details>
+<summary>GitHub Releases, offline installs and source builds</summary>
+
+Pip can also select a wheel directly from the GitHub release.
 
 ```sh
 python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.1.0 silantui==1.1.0
 ```
-
-<details>
-<summary>Offline install and source builds</summary>
 
 Download a compatible wheel from [Releases](https://github.com/Qingbolan/silantui/releases) or use the GitHub CLI to let pip select it locally.
 
@@ -155,6 +165,8 @@ Use the same Rust renderer from C11 or C++17. The SDK includes both headers, a s
 | Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-linux-arm64.zip) |
 | macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-macos-arm64.zip) |
 | Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-windows-x86_64.zip) | — |
+
+The Linux shared libraries require glibc 2.39 or newer. On older distributions, [build the SDK locally](docs/NATIVE.md#build-and-verify-locally). Python wheels use their own manylinux compatibility tags.
 
 Extract the ZIP into `sdk/` beside your `CMakeLists.txt`. This example links the static library so you can run the executable on its own.
 
