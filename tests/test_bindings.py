@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import inspect
 import io
 import json
@@ -148,6 +149,17 @@ def test_command_handlers_and_profiles(tmp_path):
     assert CommandManager(tmp_path).get_command("dev")["model"] == "test"
     assert manager.list_aliases()["sun"] == "theme ember"
     assert manager.remove_alias("sun")
+
+
+def test_worker_can_resolve_command_registered_by_main_thread():
+    registry = CommandRegistry()
+
+    @registry.command("echo", aliases=["say"], requires_args=True)
+    def echo(app, args):
+        return args
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        assert pool.submit(registry.execute, "say", None, "ok").result() == "ok"
 
 
 def test_native_embedding_and_grapheme_input():

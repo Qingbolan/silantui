@@ -58,28 +58,30 @@ impl<T, R> CommandBuilder<T, R> {
         self
     }
 }
-pub struct CommandRegistry<T, R = ()> {
-    entries: Vec<CommandBuilder<T, R>>,
+/// Shared command metadata and dispatch validation. Bindings that own their
+/// callbacks outside Rust store only the metadata with a unit payload.
+pub struct CommandCatalog<H = ()> {
+    entries: Vec<(CommandInfo, H)>,
 }
-impl<T, R> Default for CommandRegistry<T, R> {
+impl<H> Default for CommandCatalog<H> {
     fn default() -> Self {
         Self { entries: vec![] }
     }
 }
-impl<T, R> CommandRegistry<T, R> {
-    pub fn register(&mut self, cmd: CommandBuilder<T, R>) -> Result<()> {
+impl<H> CommandCatalog<H> {
+    pub fn insert(&mut self, info: CommandInfo, handler: H) -> Result<()> {
         let mut keys = std::collections::HashSet::new();
-        for name in std::iter::once(&cmd.info.name).chain(&cmd.info.aliases) {
+        for name in std::iter::once(&info.name).chain(&info.aliases) {
             ensure!(
                 valid_name(name) && keys.insert(name) && self.get(name).is_none(),
                 "Invalid or duplicate command: {name}"
             );
         }
-        self.entries.push(cmd);
+        self.entries.push((info, handler));
         Ok(())
     }
-    pub fn unregister(&mut self, name: &str) -> bool {
-        if let Some(i) = self.entries.iter().position(|c| c.info.matches(name)) {
+    pub fn remove(&mut self, name: &str) -> bool {
+        if let Some(i) = self.entries.iter().position(|(info, _)| info.matches(name)) {
             self.entries.remove(i);
             true
         } else {
@@ -87,23 +89,52 @@ impl<T, R> CommandRegistry<T, R> {
         }
     }
     pub fn get(&self, name: &str) -> Option<&CommandInfo> {
-        self.list_commands().find(|c| c.matches(name))
+        self.list().find(|info| info.matches(name))
     }
-    pub fn list_commands(&self) -> impl Iterator<Item = &CommandInfo> {
-        self.entries.iter().map(|c| &c.info)
+    fn list(&self) -> impl Iterator<Item = &CommandInfo> {
+        self.entries.iter().map(|(info, _)| info)
     }
-    pub fn execute(&self, name: &str, app: &mut T, args: &str) -> Result<R> {
-        let cmd = self
+    pub fn resolve(&self, name: &str, args: &str) -> Result<(&CommandInfo, &H)> {
+        let (info, handler) = self
             .entries
             .iter()
-            .find(|c| c.info.matches(name))
+            .find(|(info, _)| info.matches(name))
             .with_context(|| format!("Unknown command: /{name}"))?;
         ensure!(
-            !cmd.info.requires_args || !args.trim().is_empty(),
+            !info.requires_args || !args.trim().is_empty(),
             "Usage: {}",
-            cmd.info.usage
+            info.usage
         );
-        (cmd.handler)(app, args)
+        Ok((info, handler))
+    }
+}
+
+pub struct CommandRegistry<T, R = ()> {
+    catalog: CommandCatalog<Handler<T, R>>,
+}
+impl<T, R> Default for CommandRegistry<T, R> {
+    fn default() -> Self {
+        Self {
+            catalog: CommandCatalog::default(),
+        }
+    }
+}
+impl<T, R> CommandRegistry<T, R> {
+    pub fn register(&mut self, cmd: CommandBuilder<T, R>) -> Result<()> {
+        self.catalog.insert(cmd.info, cmd.handler)
+    }
+    pub fn unregister(&mut self, name: &str) -> bool {
+        self.catalog.remove(name)
+    }
+    pub fn get(&self, name: &str) -> Option<&CommandInfo> {
+        self.catalog.get(name)
+    }
+    pub fn list_commands(&self) -> impl Iterator<Item = &CommandInfo> {
+        self.catalog.list()
+    }
+    pub fn execute(&self, name: &str, app: &mut T, args: &str) -> Result<R> {
+        let (_, handler) = self.catalog.resolve(name, args)?;
+        handler(app, args)
     }
     pub fn help(&self) -> String {
         self.list_commands()

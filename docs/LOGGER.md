@@ -2,13 +2,30 @@
 
 Rust renders the banner, panels, tables, progress, XML streams and log records. The default panel padding is zero rows and one column. The built-in banner fonts are slant, standard, small and big. Narrow terminals use the project name when the artwork would wrap.
 
-Import Console, Progress, Table and Text from silantui.terminal. These are native objects. Code that directly accessed Rich internals needs to use the native types. Normal progress writes a single summary to pipes. Temporary progress leaves no output. The rich_tracebacks flag controls exception styling without installing a global exception hook.
+Import Console, Progress, Table and Text from silantui.terminal. These are native objects. Code that directly accessed Rich internals needs to use the native types. Normal progress writes a single summary to pipes. Temporary progress leaves no output.
 
 A section groups related actions. Calling `section("Evaluation")` resets the counter and the next `step("Encode responses")` prints Step 01 directly below it. Use progress to count responses within that action. The optional `stage(message)` emphasizes an event and leaves the counter unchanged. See [the logger guide](../agent.md) for subclassing, parallel work and recovery.
 
 In [Ghostty](https://ghostty.org/docs/features) and [Kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol/), Rust draws a rounded tab behind the selectable title. Its sloped edge curves into a thin line along the bottom of the row. Other color terminals, tmux, screen and active progress regions use a single-line color band. Narrow terminals and plain output use a text heading. Set `SILANTUI_GRAPHICS=off` to disable graphics or `SILANTUI_GRAPHICS=kitty` to opt into the Kitty graphics protocol on a compatible terminal.
 
 Run `python examples/bench_logger.py` to measure four groups and 10,000 updates with an in-memory sink. Python live progress renders at 10 Hz with an immediate final frame. Use `progress.refresh()` for an explicit redraw. Resizing changes the active region, including the group breakdown and activity tail. Previously printed scrollback stays in terminal history.
+
+## Python subclasses and exceptions
+
+You can combine `ModernLogger` with `abc.ABC`. If a subclass still has abstract methods, construction raises `TypeError` before `__init__` runs or a log file opens.
+
+Call `log.exception(message)` inside an `except` block to include the current traceback. The `rich_tracebacks` flag controls styling. SilanTUI leaves `sys.excepthook` in the application's control and does not dump local variables. Uncaught exceptions follow the application's usual handling.
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger(persist=False)
+try:
+    with open("results.json", encoding="utf-8") as file:
+        results = file.read()
+except OSError:
+    log.exception("Could not read results.json")
+```
 
 ## Save and resume a run
 

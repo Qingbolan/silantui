@@ -1,4 +1,6 @@
 use pyo3::{
+    PyTraverseError,
+    gc::PyVisit,
     prelude::*,
     types::{PyDict, PyTuple},
 };
@@ -320,6 +322,12 @@ impl Console {
 }
 #[pymethods]
 impl Console {
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.file)
+    }
+    fn __clear__(&mut self) {
+        self.file = None;
+    }
     #[new]
     #[pyo3(signature=(file=None,width=None,height=None,force_terminal=None))]
     fn new(
@@ -444,6 +452,13 @@ struct Live {
 }
 #[pymethods]
 impl Live {
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.console)?;
+        visit.call(&self.content)
+    }
+    fn __clear__(&mut self) {
+        self.content = None;
+    }
     #[new]
     #[pyo3(signature=(content=None,*,console=None,screen=false))]
     fn new(

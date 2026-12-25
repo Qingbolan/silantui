@@ -5,6 +5,7 @@ use pyo3::{
 };
 use pythonize::{depythonize, pythonize};
 use serde_json::Value;
+use silantui::command::CommandCatalog;
 use silantui::*;
 use std::{path::PathBuf, time::Duration};
 mod display;
@@ -187,37 +188,27 @@ impl Profiles {
     }
 }
 
-#[pyclass(unsendable)]
-struct Registry(CommandRegistry<(), String>);
+#[pyclass]
+#[derive(Default)]
+struct Registry(CommandCatalog);
 #[pymethods]
 impl Registry {
     #[new]
     fn new() -> Self {
-        Self(CommandRegistry::default())
+        Self::default()
     }
     fn register(&mut self, data: &Bound<'_, PyAny>) -> PyResult<()> {
-        let info: CommandInfo = depythonize(data)?;
-        let name = info.name.clone();
-        let aliases: Vec<_> = info.aliases.iter().map(String::as_str).collect();
-        self.0
-            .register(
-                CommandBuilder::new(&info.name, move |_, _| Ok(name.clone()))
-                    .aliases(&aliases)
-                    .description(&info.description)
-                    .usage(&info.usage)
-                    .category(&info.category)
-                    .requires_args(info.requires_args),
-            )
-            .map_err(err)
+        self.0.insert(depythonize(data)?, ()).map_err(err)
     }
     fn unregister(&mut self, name: &str) -> bool {
-        self.0.unregister(name)
+        self.0.remove(name)
     }
-    fn lookup(&self, name: &str) -> Option<String> {
-        self.0.get(name).map(|i| i.name.clone())
+    fn lookup(&self, name: &str) -> Option<&str> {
+        self.0.get(name).map(|info| info.name.as_str())
     }
-    fn resolve(&self, name: &str, args: &str) -> PyResult<String> {
-        self.0.execute(name, &mut (), args).map_err(err)
+    fn resolve(&self, name: &str, args: &str) -> PyResult<&str> {
+        let (info, ()) = self.0.resolve(name, args).map_err(err)?;
+        Ok(&info.name)
     }
 }
 #[pyclass]

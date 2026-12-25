@@ -45,10 +45,10 @@ SilanTUI keeps live counters and worker messages together. In the run above, one
 
 ### Python
 
-Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.1.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
+Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.1.1/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
 
 ```sh
-python -m pip install silantui==1.1.0
+python -m pip install silantui==1.1.1
 ```
 
 For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use the tagged crate](#rust).
@@ -59,20 +59,20 @@ For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use
 Pip can also select a wheel directly from the GitHub release.
 
 ```sh
-python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.1.0 silantui==1.1.0
+python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.1.1 silantui==1.1.1
 ```
 
 Download a compatible wheel from [Releases](https://github.com/Qingbolan/silantui/releases) or use the GitHub CLI to let pip select it locally.
 
 ```sh
-gh release download v1.1.0 -R Qingbolan/silantui -p '*.whl' -D wheels
-python -m pip install --no-index --find-links wheels silantui==1.1.0
+gh release download v1.1.1 -R Qingbolan/silantui -p '*.whl' -D wheels
+python -m pip install --no-index --find-links wheels silantui==1.1.1
 ```
 
 With Git and stable Rust installed, build the tagged source directly.
 
 ```sh
-python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.1.0"
+python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.1.1"
 ```
 
 </details>
@@ -160,11 +160,11 @@ For disposable CI jobs use `persist=False`. An error message leaves the process 
 
 Use the same Rust renderer from C11 or C++17. The SDK includes both headers, a shared library, a static library and a relocatable CMake package. Applications using the SDK run without Python or a Rust toolchain.
 
-| Download 1.1.0 | x86-64 | Arm64 |
+| Download 1.1.1 | x86-64 | Arm64 |
 | --- | --- | --- |
-| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-linux-arm64.zip) |
-| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-macos-arm64.zip) |
-| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.0/silantui-native-1.1.0-windows-x86_64.zip) | — |
+| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.1/silantui-native-1.1.1-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.1/silantui-native-1.1.1-linux-arm64.zip) |
+| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.1/silantui-native-1.1.1-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.1/silantui-native-1.1.1-macos-arm64.zip) |
+| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.1/silantui-native-1.1.1-windows-x86_64.zip) | — |
 
 The Linux shared libraries require glibc 2.39 or newer. On older distributions, [build the SDK locally](docs/NATIVE.md#build-and-verify-locally). Python wheels use their own manylinux compatibility tags.
 
@@ -241,7 +241,7 @@ See the [API mapping and recovery guide](docs/NATIVE.md), [C header](native/incl
 
 ## Rust
 
-Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.1.0`. The standalone binary runs without Python.
+Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.1.1`. The standalone binary runs without Python.
 
 ```rust
 use silantui::{Level, ModernLogger};

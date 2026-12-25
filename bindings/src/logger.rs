@@ -4,9 +4,11 @@ use crate::{
     terminal::{Console, Kw, Table, Text, option},
 };
 use pyo3::{
-    exceptions::PyKeyError,
+    PyTraverseError,
+    exceptions::{PyKeyError, PyTypeError},
+    gc::PyVisit,
     prelude::*,
-    types::{PyDict, PyTuple},
+    types::{PyDict, PyTuple, PyType},
 };
 use silantui::{
     Level, LogFile, ModernLogger, ProgressGroups, ProgressJournal, ProgressState, ProgressTicker,
@@ -19,7 +21,7 @@ use std::{
     time::Instant,
 };
 
-#[pyclass(module = "silantui._native", name = "ProgressGroups")]
+#[pyclass(module = "silantui._native", name = "ProgressGroups", from_py_object)]
 #[derive(Clone)]
 struct Groups(ProgressGroups);
 #[pymethods]
@@ -54,10 +56,8 @@ enum Description {
     Groups(Groups),
 }
 
-#[pyclass(module = "silantui._native", name = "ModernLogger", subclass)]
+#[pyclass(module = "silantui._native", name = "_LoggerBase", subclass)]
 struct Logger {
-    #[pyo3(get, set)]
-    console: Py<Console>,
     core: Mutex<ModernLogger<Vec<u8>>>,
     show_path: bool,
     rich_tracebacks: bool,
@@ -67,15 +67,17 @@ impl Logger {
         self.core.lock().map_err(err)
     }
     fn render(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         render: impl FnOnce(&mut ModernLogger<Vec<u8>>) -> std::io::Result<()>,
     ) -> PyResult<()> {
-        let console = self.console.borrow(py);
+        let py = slf.py();
+        let console = Self::console(slf)?;
+        let console = console.borrow();
         let s = console.surface(py)?;
         // Release the native lock before invoking a Python output stream.
         let frame = {
-            let mut log = self.core()?;
+            let logger = slf.borrow();
+            let mut log = logger.core()?;
             log.width = s.width;
             log.color = s.color;
             let result = render(&mut log);
@@ -86,15 +88,16 @@ impl Logger {
         console.emit(py, &String::from_utf8(frame).map_err(err)?)
     }
     fn record(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         level: Level,
         message: &Bound<'_, PyAny>,
         args: &Bound<'_, PyTuple>,
         kwargs: Kw<'_, '_>,
         exception: bool,
     ) -> PyResult<()> {
-        if level < self.core()?.level {
+        let py = slf.py();
+        let logger = slf.borrow();
+        if level < logger.core()?.level {
             return Ok(());
         }
         let mut text = message.str()?.to_string();
@@ -110,7 +113,7 @@ impl Logger {
                 .extract()?;
         }
         let sys = py.import("sys")?;
-        if self.show_path {
+        if logger.show_path {
             let depth: usize = option(kwargs, "stacklevel", 1)?;
             let frame = sys.call_method1("_getframe", (depth.saturating_sub(1),))?;
             let path: PathBuf = frame.getattr("f_code")?.getattr("co_filename")?.extract()?;
@@ -135,7 +138,7 @@ impl Logger {
                 _ => trace.call_method0("format_exc")?.extract::<String>()?,
             };
             let lines = lines.trim_end();
-            if self.rich_tracebacks {
+            if logger.rich_tracebacks {
                 let (body, last) = lines.rsplit_once('\n').unwrap_or(("", lines));
                 text += &format!("\n[dim]{body}[/dim]\n[bold red]{last}[/bold red]");
             } else {
@@ -149,12 +152,14 @@ impl Logger {
                 .extract::<Vec<String>>()?
                 .concat();
         }
-        self.render(py, |log| log.log(level, &text))
+        Self::render(slf, |log| log.log(level, &text))
     }
-    fn task(&self, py: Python<'_>, state: ProgressState) -> PyResult<TaskProgress> {
-        let log = self.core()?;
+    fn task(slf: &Bound<'_, Self>, state: ProgressState) -> PyResult<TaskProgress> {
+        let console = Self::console(slf)?.unbind();
+        let logger = slf.borrow();
+        let log = logger.core()?;
         Ok(TaskProgress {
-            console: self.console.clone_ref(py),
+            console,
             state,
             journal: ProgressJournal::new(log.file.clone(), &log.name),
             ticker: None,
@@ -163,20 +168,52 @@ impl Logger {
 }
 #[pymethods]
 impl Logger {
+    // The Python subclass owns the console. This keeps both the instance's
+    // type edge and a custom stream's back references visible to CPython.
+    #[getter]
+    fn console<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, Console>> {
+        if let Some(value) = slf.getattr_opt("_silantui_console")? {
+            return Ok(value.cast_into()?);
+        }
+        let console = Bound::new(slf.py(), Console::default())?;
+        Self::set_console(slf, &console)?;
+        Ok(console)
+    }
+    #[setter]
+    fn set_console(slf: &Bound<'_, Self>, console: &Bound<'_, Console>) -> PyResult<()> {
+        slf.setattr("_silantui_console", console)
+    }
     #[classattr]
     const GRADIENT_START: &str = "#41B883";
     #[classattr]
     const GRADIENT_END: &str = "#6574CD";
     // A subclass may have an arbitrary __init__, including GEM-Bench's worker pool.
     #[new]
+    #[classmethod]
     #[pyo3(signature=(*_args,**_kwargs))]
     fn new(
-        py: Python<'_>,
+        cls: &Bound<'_, PyType>,
         _args: &Bound<'_, PyTuple>,
         _kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<Self> {
+        // PyO3 allocates extension subclasses without calling object.__new__,
+        // which normally enforces ABCMeta's abstract method set.
+        if let Some(methods) = cls.getattr_opt("__abstractmethods__")?
+            && methods.is_truthy()?
+        {
+            let mut names = methods
+                .try_iter()?
+                .map(|item| item?.extract::<String>())
+                .collect::<PyResult<Vec<_>>>()?;
+            names.sort_unstable();
+            let plural = if names.len() == 1 { "" } else { "s" };
+            return Err(PyTypeError::new_err(format!(
+                "Can't instantiate abstract class {} without an implementation for abstract method{plural} '{}'",
+                cls.name()?,
+                names.join("', '")
+            )));
+        }
         Ok(Self {
-            console: Py::new(py, Console::default())?,
             core: Mutex::new(ModernLogger::new(vec![], Level::Info)),
             show_path: false,
             rich_tracebacks: true,
@@ -225,10 +262,10 @@ impl Logger {
     fn step_number(&self) -> PyResult<usize> {
         Ok(self.core()?.step_number())
     }
-    fn resume_progress(&self, py: Python<'_>) -> PyResult<Option<(TaskProgress, usize)>> {
-        let pending = self.core()?.file.as_ref().and_then(|f| f.pending());
+    fn resume_progress(slf: &Bound<'_, Self>) -> PyResult<Option<(TaskProgress, usize)>> {
+        let pending = slf.borrow().core()?.file.as_ref().and_then(|f| f.pending());
         pending
-            .map(|state| Ok((self.task(py, state)?, 0)))
+            .map(|state| Ok((Self::task(slf, state)?, 0)))
             .transpose()
     }
     #[getter]
@@ -245,137 +282,130 @@ impl Logger {
     fn get_logger(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
         slf
     }
-    fn metadata(&self, py: Python<'_>, fields: Vec<(String, String)>) -> PyResult<()> {
-        self.render(py, |log| log.metadata(&fields))
+    fn metadata(slf: &Bound<'_, Self>, fields: Vec<(String, String)>) -> PyResult<()> {
+        Self::render(slf, |log| log.metadata(&fields))
     }
     fn _create_gradient_text(&self, text: &str) -> Text {
         Text::gradient(text)
     }
     #[pyo3(signature=(*args,**kwargs))]
     fn print(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         args: &Bound<'_, PyTuple>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        let console = self.console.borrow(py);
+        let py = slf.py();
+        let console = Self::console(slf)?;
+        let console = console.borrow();
         let text = console.format(py, args, kwargs)?;
-        if let Some(file) = &self.core()?.file {
+        if let Some(file) = &slf.borrow().core()?.file {
             file.transcript(&text)?;
         }
         console.emit(py, &text)
     }
     #[pyo3(signature=(message,*args,**kwargs))]
     fn debug(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         message: &Bound<'_, PyAny>,
         args: &Bound<'_, PyTuple>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        self.record(py, Level::Debug, message, args, kwargs, false)
+        Self::record(slf, Level::Debug, message, args, kwargs, false)
     }
     #[pyo3(signature=(message,*args,**kwargs))]
     fn info(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         message: &Bound<'_, PyAny>,
         args: &Bound<'_, PyTuple>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        self.record(py, Level::Info, message, args, kwargs, false)
+        Self::record(slf, Level::Info, message, args, kwargs, false)
     }
     #[pyo3(signature=(message,*args,**kwargs))]
     fn warning(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         message: &Bound<'_, PyAny>,
         args: &Bound<'_, PyTuple>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        self.record(py, Level::Warning, message, args, kwargs, false)
+        Self::record(slf, Level::Warning, message, args, kwargs, false)
     }
     #[pyo3(signature=(message,*args,**kwargs))]
     fn error(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         message: &Bound<'_, PyAny>,
         args: &Bound<'_, PyTuple>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        self.record(py, Level::Error, message, args, kwargs, false)
+        Self::record(slf, Level::Error, message, args, kwargs, false)
     }
     #[pyo3(signature=(message,*args,**kwargs))]
     fn critical(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         message: &Bound<'_, PyAny>,
         args: &Bound<'_, PyTuple>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        self.record(py, Level::Critical, message, args, kwargs, false)
+        Self::record(slf, Level::Critical, message, args, kwargs, false)
     }
     #[pyo3(signature=(message,*args,**kwargs))]
     fn exception(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         message: &Bound<'_, PyAny>,
         args: &Bound<'_, PyTuple>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        self.record(py, Level::Error, message, args, kwargs, true)
+        Self::record(slf, Level::Error, message, args, kwargs, true)
     }
-    fn highlight(&self, py: Python<'_>, message: &str) -> PyResult<()> {
-        self.render(py, |l| l.highlight(message))
+    fn highlight(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
+        Self::render(slf, |l| l.highlight(message))
     }
-    fn success(&self, py: Python<'_>, message: &str) -> PyResult<()> {
-        self.render(py, |l| l.success(message))
+    fn success(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
+        Self::render(slf, |l| l.success(message))
     }
-    fn stage(&self, py: Python<'_>, message: &str) -> PyResult<()> {
-        self.render(py, |l| l.stage(message))
+    fn stage(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
+        Self::render(slf, |l| l.stage(message))
     }
-    fn section(&self, py: Python<'_>, message: &str) -> PyResult<()> {
-        let graphics = if self.console.borrow(py).has_live_output() {
+    fn section(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
+        let graphics = if Self::console(slf)?.borrow().has_live_output() {
             silantui::SectionGraphics::Text
         } else {
             silantui::SectionGraphics::detect()
         };
-        self.render(py, |l| {
+        Self::render(slf, |l| {
             l.section_graphics = graphics;
             l.section(message)
         })
     }
-    fn step(&self, py: Python<'_>, message: &str) -> PyResult<()> {
-        self.render(py, |l| l.step(message))
+    fn step(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
+        Self::render(slf, |l| l.step(message))
     }
-    fn error_box(&self, py: Python<'_>, message: &str) -> PyResult<()> {
-        self.render(py, |l| l.error_box(message))
+    fn error_box(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
+        Self::render(slf, |l| l.error_box(message))
     }
-    fn gradient_text(&self, py: Python<'_>, message: &str) -> PyResult<()> {
-        self.render(py, |l| l.gradient_text(message))
+    fn gradient_text(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
+        Self::render(slf, |l| l.gradient_text(message))
     }
-    fn info_panel(&self, py: Python<'_>, title: &str, message: &str) -> PyResult<()> {
-        self.render(py, |l| l.info_panel(title, message))
+    fn info_panel(slf: &Bound<'_, Self>, title: &str, message: &str) -> PyResult<()> {
+        Self::render(slf, |l| l.info_panel(title, message))
     }
     #[pyo3(signature=(file_path,file_name=None))]
     fn file_saved(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         file_path: PathBuf,
         file_name: Option<&str>,
     ) -> PyResult<()> {
-        self.render(py, |l| l.file_saved(&file_path, file_name))
+        Self::render(slf, |l| l.file_saved(&file_path, file_name))
     }
     #[pyo3(signature=(project_name,title,description,font="slant"))]
     fn banner(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         project_name: &str,
         title: &str,
         description: &str,
         font: &str,
     ) -> PyResult<()> {
-        self.render(py, |l| l.banner(project_name, title, description, font))
+        Self::render(slf, |l| l.banner(project_name, title, description, font))
     }
     #[pyo3(signature=(title=None))]
     fn table(&self, title: Option<&str>) -> Table {
@@ -383,8 +413,7 @@ impl Logger {
     }
     #[pyo3(signature=(total=100,description=Description::Label("Processing".into())),text_signature="($self, total=100, description='Processing')")]
     fn progress(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         total: u64,
         description: Description,
     ) -> PyResult<(TaskProgress, usize)> {
@@ -394,38 +423,35 @@ impl Logger {
                 ProgressState::grouped(total, groups).map_err(err)?
             }
         };
-        Ok((self.task(py, state)?, 0))
+        Ok((Self::task(slf, state)?, 0))
     }
     #[pyo3(signature=(total=100,description="Processing"))]
     fn tmp_progress(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         total: u64,
         description: &str,
     ) -> PyResult<(TaskProgress, usize)> {
         Ok((
-            self.task(py, ProgressState::new(total, description, true))?,
+            Self::task(slf, ProgressState::new(total, description, true))?,
             0,
         ))
     }
     #[pyo3(signature=(total,description="Processing",transient=false))]
     fn progress_bar(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         total: u64,
         description: &str,
         transient: bool,
     ) -> PyResult<TaskScope> {
         Ok(TaskScope(Py::new(
-            py,
-            self.task(py, ProgressState::new(total, description, transient))?,
+            slf.py(),
+            Self::task(slf, ProgressState::new(total, description, transient))?,
         )?))
     }
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature=(title="Streaming",width=None,min_interval_s=0.25,annotated_tags=Some(vec!["product".to_string()]),annotated_inside_tags=None,xml_gray_style="grey62",vue_styles=None))]
     fn stream(
-        &self,
-        py: Python<'_>,
+        slf: &Bound<'_, Self>,
         title: &str,
         width: Option<usize>,
         min_interval_s: f64,
@@ -433,7 +459,7 @@ impl Logger {
         annotated_inside_tags: Option<Vec<String>>,
         xml_gray_style: &str,
         vue_styles: Option<HashMap<String, String>>,
-    ) -> Stream {
+    ) -> PyResult<Stream> {
         let tags = annotated_tags.unwrap_or_default();
         let view = StreamView {
             title: title.into(),
@@ -442,15 +468,15 @@ impl Logger {
             gray: xml_gray_style.into(),
             styles: vue_styles.unwrap_or_default(),
         };
-        Stream {
-            console: self.console.clone_ref(py),
+        Ok(Stream {
+            console: Self::console(slf)?.unbind(),
             view,
             width,
             min_interval_s,
             last: None,
             text: String::new(),
             elapsed: 0.,
-        }
+        })
     }
 }
 
@@ -471,6 +497,9 @@ struct TaskProgress {
 }
 #[pymethods]
 impl TaskProgress {
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.console)
+    }
     #[getter]
     fn groups(&self) -> Option<Groups> {
         self.state.groups.clone().map(Groups)
@@ -595,6 +624,9 @@ impl TaskProgress {
 struct TaskScope(Py<TaskProgress>);
 #[pymethods]
 impl TaskScope {
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.0)
+    }
     fn __enter__(&self, py: Python<'_>) -> PyResult<(Py<TaskProgress>, usize)> {
         self.0.borrow_mut(py).start(py)?;
         Ok((self.0.clone_ref(py), 0))
@@ -631,6 +663,9 @@ impl Stream {
 }
 #[pymethods]
 impl Stream {
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.console)
+    }
     fn __enter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
         slf
     }
@@ -666,7 +701,16 @@ impl Stream {
 }
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Groups>()?;
-    m.add_class::<Logger>()?;
+    // Let CPython own the console slot and traverse the actual subclass type.
+    // The abi3-py38 build cannot add a native instance dictionary.
+    let py = m.py();
+    let namespace = PyDict::new(py);
+    namespace.set_item("__module__", m.name()?)?;
+    namespace.set_item("__slots__", ("_silantui_console",))?;
+    let logger =
+        py.get_type::<PyType>()
+            .call1(("ModernLogger", (py.get_type::<Logger>(),), namespace))?;
+    m.add("ModernLogger", logger)?;
     m.add_class::<TaskProgress>()?;
     m.add_class::<Stream>()
 }

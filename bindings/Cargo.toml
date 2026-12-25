@@ -13,13 +13,13 @@ crate-type = ["cdylib"]
 
 [dependencies]
 silantui = { path = ".." }
-pyo3 = { version = "0.27", features = ["abi3-py38", "extension-module", "generate-import-lib"] }
+pyo3 = { version = "0.29.3", features = ["abi3-py38", "extension-module", "generate-import-lib"] }
 serde_json = "1"
-pythonize = "0.27"
+pythonize = "0.29"
 clap = "4"
 crossterm = "0.29"
 unicode-width = "0.2"
 tui-markdown = { version = "0.3", default-features = false }
 
 [build-dependencies]
-pyo3-build-config = "0.27"
+pyo3-build-config = "0.29"

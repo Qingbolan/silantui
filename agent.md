@@ -10,13 +10,13 @@ Download a [platform SDK](README.md#native-sdk) and use `find_package(SilanTUI 1
 
 ## How do I add logging to another repository?
 
-Install the [1.1.0 wheel from PyPI](https://pypi.org/project/silantui/1.1.0/) in the application's environment.
+Install the [1.1.1 wheel from PyPI](https://pypi.org/project/silantui/1.1.1/) in the application's environment.
 
 ```sh
-python -m pip install --only-binary=:all: silantui==1.1.0
+python -m pip install --only-binary=:all: silantui==1.1.1
 ```
 
-Pin the application lockfile to `silantui==1.1.0` or use `silantui>=1.1,<2` as a library requirement. Verify the selected interpreter with `python -c "import silantui; print(silantui.__version__, silantui.__file__)"`. A matching wheel needs neither Rust nor Tide on the consumer machine.
+Pin the application lockfile to `silantui==1.1.1` or use `silantui>=1.1,<2` as a library requirement. Verify the selected interpreter with `python -c "import silantui; print(silantui.__version__, silantui.__file__)"`. A matching wheel needs neither Rust nor Tide on the consumer machine.
 
 ## How do I extend ModernLogger?
 
