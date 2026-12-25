@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Live progress and readable logs for Python, Rust, C and C++.</strong><br>
-  Follow parallel jobs in one terminal. Keep a clean transcript in CI.
+  Compare experiment rounds, inspect failures and follow parallel jobs in one terminal.
 </p>
 
 <p align="center">
@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
+  <a href="#live-experiments">Live experiments</a> ·
   <a href="#parallel-jobs">Parallel jobs</a> ·
   <a href="#native-sdk">C &amp; C++</a> ·
   <a href="#rust">Rust</a> ·
@@ -45,10 +46,10 @@ SilanTUI keeps live counters and worker messages together. In the run above, one
 
 ### Python
 
-Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.1.1/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
+Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.2.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
 
 ```sh
-python -m pip install silantui==1.1.1
+python -m pip install silantui==1.2.0
 ```
 
 For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use the tagged crate](#rust).
@@ -59,20 +60,20 @@ For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use
 Pip can also select a wheel directly from the GitHub release.
 
 ```sh
-python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.1.1 silantui==1.1.1
+python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.2.0 silantui==1.2.0
 ```
 
 Download a compatible wheel from [Releases](https://github.com/Qingbolan/silantui/releases) or use the GitHub CLI to let pip select it locally.
 
 ```sh
-gh release download v1.1.1 -R Qingbolan/silantui -p '*.whl' -D wheels
-python -m pip install --no-index --find-links wheels silantui==1.1.1
+gh release download v1.2.0 -R Qingbolan/silantui -p '*.whl' -D wheels
+python -m pip install --no-index --find-links wheels silantui==1.2.0
 ```
 
 With Git and stable Rust installed, build the tagged source directly.
 
 ```sh
-python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.1.1"
+python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.2.0"
 ```
 
 </details>
@@ -100,6 +101,38 @@ log.info("%d records checked", len(rows))
 A **section** groups related work. A **step** names one action and starts at 01 in each section. **Progress** counts items inside that action. Use `stage()` for emphasis and `info()` for events. Both leave the step counter unchanged.
 
 Try the [complete Python example](examples/benchmark.py) or [subclass the logger](examples/ci_check.py) to give a build its own reporting methods. The [GEM-Bench contract test](tests/test_bindings.py) covers all 19 original logger methods.
+
+## Live experiments
+
+At round two, 132 of 174 cells match the published values. Which 42 still need attention? The table keeps the previous rounds in sight while the detail view shows the first five exceptions.
+
+![Precedent comparing three rounds, with a gain of 132 correct cells and five of 42 remaining differences visible](assets/readme/experiment.png)
+
+<details>
+<summary>See the expanded view from round zero · rows 20–38 of 174</summary>
+
+![Second page of residuals in a live Precedent run, with status, entity, ID, operation and variable](assets/readme/experiment-details.png)
+
+</details>
+
+These frames come from a running Precedent evaluation. Press **d** or **Space** to expand or collapse the current sample and **p** / **n** to turn pages. The saved transcript includes every submitted row.
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger("evaluation", log_file="evaluation.log")
+with log.experiment("Validation", interactive=True) as view:
+    view.metrics({"Stage": "Comparing records", "Charts": 10})
+    view.round("R0", 0, 3, {"Missing": 3})
+    view.round("R1", 1, 3, {"Missing": 2})
+    view.details("Residuals", ["Status", "Entity", "ID"],
+                 [("Diff", "Luxembourg", "p100"), ("Miss", "Myanmar", "p115")],
+                 preview=1)
+```
+
+In a real loop, open the view before the first slow operation. Call `metrics` when the stage changes and submit each round as it completes. The timer keeps ticking while a database query runs. Redirected output gets one final summary. Leave `interactive` off when your program reads stdin.
+
+See the [Python guide](docs/LOGGER.md#live-experiments) and [C11 and C++17 examples](docs/NATIVE.md#live-experiments) for the shared Rust renderer.
 
 ## Parallel jobs
 
@@ -160,11 +193,11 @@ For disposable CI jobs use `persist=False`. An error message leaves the process 
 
 Use the same Rust renderer from C11 or C++17. The SDK includes both headers, a shared library, a static library and a relocatable CMake package. Applications using the SDK run without Python or a Rust toolchain.
 
-| Download 1.1.1 | x86-64 | Arm64 |
+| Download 1.2.0 | x86-64 | Arm64 |
 | --- | --- | --- |
-| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.1/silantui-native-1.1.1-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.1/silantui-native-1.1.1-linux-arm64.zip) |
-| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.1/silantui-native-1.1.1-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.1/silantui-native-1.1.1-macos-arm64.zip) |
-| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.1.1/silantui-native-1.1.1-windows-x86_64.zip) | — |
+| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.2.0/silantui-native-1.2.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.2.0/silantui-native-1.2.0-linux-arm64.zip) |
+| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.2.0/silantui-native-1.2.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.2.0/silantui-native-1.2.0-macos-arm64.zip) |
+| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.2.0/silantui-native-1.2.0-windows-x86_64.zip) | — |
 
 The Linux shared libraries require glibc 2.39 or newer. On older distributions, [build the SDK locally](docs/NATIVE.md#build-and-verify-locally). Python wheels use their own manylinux compatibility tags.
 
@@ -173,7 +206,7 @@ Extract the ZIP into `sdk/` beside your `CMakeLists.txt`. This example links the
 ```cmake
 cmake_minimum_required(VERSION 3.18)
 project(batch LANGUAGES CXX)
-find_package(SilanTUI 1.1 CONFIG REQUIRED)
+find_package(SilanTUI 1.2 CONFIG REQUIRED)
 add_executable(batch main.cpp)
 target_compile_features(batch PRIVATE cxx_std_17)
 target_link_libraries(batch PRIVATE SilanTUI::static)
@@ -241,7 +274,7 @@ See the [API mapping and recovery guide](docs/NATIVE.md), [C header](native/incl
 
 ## Rust
 
-Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.1.1`. The standalone binary runs without Python.
+Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.2.0`. The standalone binary runs without Python.
 
 ```rust
 use silantui::{Level, ModernLogger};

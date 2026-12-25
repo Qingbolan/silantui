@@ -249,34 +249,46 @@ impl<W: Write> Drop for Progress<'_, W> {
 /// A terminal-only refresh loop. Stop it before committing the final frame.
 pub struct ProgressTicker {
     state: Arc<std::sync::Mutex<ProgressState>>,
+    worker: RefreshLoop,
+}
+pub(super) struct RefreshLoop {
     cancel: std::sync::mpsc::Sender<()>,
     thread: std::thread::JoinHandle<()>,
+}
+impl RefreshLoop {
+    pub(super) fn start(
+        name: &str,
+        mut tick: impl FnMut() -> bool + Send + 'static,
+    ) -> std::io::Result<Self> {
+        use std::sync::mpsc;
+        let (cancel, rx) = mpsc::channel();
+        let thread = std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                while let Err(mpsc::RecvTimeoutError::Timeout) =
+                    rx.recv_timeout(ProgressState::REFRESH_INTERVAL)
+                {
+                    if !tick() {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self { cancel, thread })
+    }
+    pub(super) fn stop(self) {
+        drop(self.cancel);
+        let _ = self.thread.join();
+    }
 }
 impl ProgressTicker {
     pub fn start(
         initial: ProgressState,
         mut draw: impl FnMut(&std::sync::Mutex<ProgressState>) -> bool + Send + 'static,
     ) -> std::io::Result<Self> {
-        use std::sync::mpsc;
         let state = Arc::new(std::sync::Mutex::new(initial));
         let snapshot = state.clone();
-        let (cancel, rx) = mpsc::channel();
-        let thread = std::thread::Builder::new()
-            .name("silantui-progress".into())
-            .spawn(move || {
-                while let Err(mpsc::RecvTimeoutError::Timeout) =
-                    rx.recv_timeout(ProgressState::REFRESH_INTERVAL)
-                {
-                    if !draw(&snapshot) {
-                        break;
-                    }
-                }
-            })?;
-        Ok(Self {
-            state,
-            cancel,
-            thread,
-        })
+        let worker = RefreshLoop::start("silantui-progress", move || draw(&snapshot))?;
+        Ok(Self { state, worker })
     }
     pub fn update(&self, state: &ProgressState) {
         let mut snapshot = self.state.lock().unwrap();
@@ -285,7 +297,6 @@ impl ProgressTicker {
         snapshot.description.clone_from(&state.description);
     }
     pub fn stop(self) {
-        drop(self.cancel);
-        let _ = self.thread.join();
+        self.worker.stop();
     }
 }

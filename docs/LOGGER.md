@@ -10,6 +10,39 @@ In [Ghostty](https://ghostty.org/docs/features) and [Kitty](https://sw.kovidgoya
 
 Run `python examples/bench_logger.py` to measure four groups and 10,000 updates with an in-memory sink. Python live progress renders at 10 Hz with an immediate final frame. Use `progress.refresh()` for an explicit redraw. Resizing changes the active region, including the group breakdown and activity tail. Previously printed scrollback stays in terminal history.
 
+## Live experiments
+
+Live experiments require SilanTUI 1.2 or later. Call them inside the experiment as results arrive. A terminal shows the stage and elapsed time during long operations. Redirected output gets one final view when the context exits.
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger("evaluation", log_file="evaluation.log")
+log.label("Miss", "Myanmar")
+log.metrics([("Dataset", "VDEM"), ("Charts", 10, "info")])
+
+with log.experiment("Residual algebra", interactive=True) as view:
+    view.metrics({"Stage": "Preparing inputs"})
+    view.style("Review", "bold blue")
+    view.round("R0", 0, 3, {"Missing": 3})
+    view.metrics([("Stage", "Learning", "info"), ("Charts", 10)])
+    view.round("R1", 1, 3, {"Missing": 2})
+    view.details(
+        "Residuals", ["Status", "Entity", "ID"],
+        [("Miss", "Myanmar", "p115"), ("Review", "Turkey", "p176")],
+        preview=1,
+    )
+    view.record("Full diagnostic expression for p115")
+```
+
+- `label` and `metrics` work independently. Metric groups accept a dictionary or a sequence of `(name, value)` and `(name, value, style)` tuples. Each call to `view.metrics` replaces the current group.
+- `round(name, correct, total, fields)` compares correct counts with the previous round when totals match. Consecutive updates with the same name replace the current row. A new round clears the old details. Extra columns follow the latest dictionary or sequence of name-value pairs.
+- `details` takes string headers and rows of matching length. The first column selects the label color. The preview defaults to five rows. Set `preview=0` to start closed. Narrow terminals prioritize the first two columns.
+- On a terminal, `interactive=True` enables **d** or **Space** to toggle details and **p** / **n** to page through long lists. Leave it off when the application owns stdin. All bindings support `expand(True)`, `toggle()`, `page(1)`, `page(-1)` and `refresh()`.
+- Keep one live view on the console. Use `log.info` for events above the view. With persistence enabled, the transcript includes all submitted detail rows and `record` payloads. The latter stay off screen. A context manager or explicit `stop()` releases the console.
+
+Labels and data are literal text. The theme uses amber for `Miss`, violet for `Diff`, cyan for `Extra` and mint for `Match`. Override a standalone label with `log.label("Review", "Myanmar", style="bold blue")` or style a detail label with `view.style`. Other choices include `warning`, `error`, `success`, `info`, `dim` and `#RRGGBB`. Labels remain readable with `NO_COLOR`. See [C and C++ examples](NATIVE.md#live-experiments).
+
 ## Python subclasses and exceptions
 
 You can combine `ModernLogger` with `abc.ABC`. If a subclass still has abstract methods, construction raises `TypeError` before `__init__` runs or a log file opens.

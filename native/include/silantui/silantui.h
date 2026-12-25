@@ -77,6 +77,35 @@ int32_t silantui_step(silantui_logger *, const char *message);
 int32_t silantui_error_box(silantui_logger *, const char *message);
 int32_t silantui_gradient_text(silantui_logger *, const char *message);
 
+/* Literal labels and metrics. NULL style selects the theme default.
+ * Live experiments start immediately and own one console region until stop/free.
+ * interactive != 0 opts into keyboard input on a terminal. */
+typedef struct silantui_experiment silantui_experiment;
+typedef struct {
+  const char *name, *value, *style;
+} silantui_metric;
+int32_t silantui_label(silantui_logger *, const char *label, const char *message,
+                        const char *style);
+int32_t silantui_metrics(silantui_logger *, const silantui_metric *, size_t count);
+silantui_experiment *silantui_experiment_new(silantui_logger *, const char *title,
+                                             int32_t interactive);
+int32_t silantui_experiment_style(silantui_experiment *, const char *label, const char *style);
+int32_t silantui_experiment_metrics(silantui_experiment *, const silantui_metric *, size_t count);
+int32_t silantui_experiment_round(silantui_experiment *, const char *name, uint64_t correct,
+                                  uint64_t total, const silantui_field *, size_t count);
+/* cells contains row_count * column_count strings in row-major order.
+ * The first column contains semantic labels. preview=0 starts without rows. */
+int32_t silantui_experiment_details(silantui_experiment *, const char *title,
+                                    const char *const *columns, size_t column_count,
+                                    const char *const *cells, size_t row_count, size_t preview);
+int32_t silantui_experiment_expand(silantui_experiment *, int32_t expanded);
+int32_t silantui_experiment_toggle(silantui_experiment *);
+int32_t silantui_experiment_page(silantui_experiment *, int32_t delta);
+int32_t silantui_experiment_record(silantui_experiment *, const char *text);
+int32_t silantui_experiment_refresh(silantui_experiment *);
+int32_t silantui_experiment_stop(silantui_experiment *);
+void silantui_experiment_free(silantui_experiment *);
+
 silantui_groups *silantui_groups_new(const char *title, const silantui_group *, size_t count,
                                      const char *unit, const char *metric, const char *label);
 int32_t silantui_groups_advance(silantui_groups *, const char *name, uint64_t value);

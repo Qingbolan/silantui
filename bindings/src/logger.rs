@@ -1,6 +1,7 @@
 //! Python protocol adapters. The core owns all formatting, log sinks and task state.
 use crate::{
     err,
+    experiment::{self, Experiment},
     terminal::{Console, Kw, Table, Text, option},
 };
 use pyo3::{
@@ -82,7 +83,7 @@ impl Logger {
             log.color = s.color;
             let result = render(&mut log);
             let frame = log.take_output();
-            result?;
+            result.map_err(experiment::io_error)?;
             frame
         };
         console.emit(py, &String::from_utf8(frame).map_err(err)?)
@@ -282,6 +283,30 @@ impl Logger {
     fn get_logger(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
         slf
     }
+    #[pyo3(signature=(label,message,style=None))]
+    fn label(
+        slf: &Bound<'_, Self>,
+        label: &str,
+        message: &str,
+        style: Option<&str>,
+    ) -> PyResult<()> {
+        Self::render(slf, |log| log.label(label, message, style))
+    }
+    fn metrics(slf: &Bound<'_, Self>, fields: &Bound<'_, PyAny>) -> PyResult<()> {
+        let values = experiment::metrics(fields)?;
+        Self::render(slf, |log| log.metrics(&values))
+    }
+    #[pyo3(signature=(title="Experiment",*,interactive=false))]
+    fn experiment(slf: &Bound<'_, Self>, title: &str, interactive: bool) -> PyResult<Experiment> {
+        let file = slf.borrow().core()?.file.clone();
+        Experiment::open(
+            slf.py(),
+            Self::console(slf)?.unbind(),
+            title,
+            interactive,
+            file,
+        )
+    }
     fn metadata(slf: &Bound<'_, Self>, fields: Vec<(String, String)>) -> PyResult<()> {
         Self::render(slf, |log| log.metadata(&fields))
     }
@@ -460,6 +485,7 @@ impl Logger {
         xml_gray_style: &str,
         vue_styles: Option<HashMap<String, String>>,
     ) -> PyResult<Stream> {
+        Self::console(slf)?.borrow().check_experiment()?;
         let tags = annotated_tags.unwrap_or_default();
         let view = StreamView {
             title: title.into(),
@@ -544,6 +570,7 @@ impl TaskProgress {
         if self.state.running() || self.state.stopped() {
             return Ok(());
         }
+        self.console.borrow(py).check_experiment()?;
         self.state.start();
         self.checkpoint()?;
         self.refresh(py)?;

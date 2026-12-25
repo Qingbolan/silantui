@@ -46,8 +46,12 @@ impl LogLayout {
     }
 
     pub fn heading(self, title: &str) -> String {
+        self.heading_text(&self.inner.markup(title))
+    }
+
+    pub(super) fn heading_text(self, title: &str) -> String {
         let s = self.inner;
-        let mut row = s.paint(&clip(&s.markup(title), s.width), "bold");
+        let mut row = s.paint(&clip(title, s.width), "bold");
         let space = s.width.saturating_sub(cells(&row) + 2);
         if space > 2 {
             row += &s.paint(&format!("  {}", "─".repeat(space)), EDGE)
@@ -152,7 +156,19 @@ impl Surface {
                 if cells(line) <= self.width {
                     line.to_owned()
                 } else {
-                    textwrap::fill(line, &opts)
+                    // A double-width grapheme can exceed a one-cell viewport
+                    // even after wrapping. Clip only the indivisible overflow.
+                    textwrap::wrap(line, &opts)
+                        .into_iter()
+                        .map(|part| {
+                            if cells(&part) > self.width {
+                                clip(&part, self.width)
+                            } else {
+                                part.into_owned()
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
                 }
             })
             .collect::<Vec<_>>()

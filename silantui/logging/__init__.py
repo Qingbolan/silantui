@@ -1,6 +1,6 @@
 """Logging utilities for SilanTui."""
 
-from .._native import ProgressGroups
+from .._native import Experiment, ProgressGroups
 from .modern import ModernLogger
 
-__all__ = ["ModernLogger", "ProgressGroups"]
+__all__ = ["ModernLogger", "Experiment", "ProgressGroups"]

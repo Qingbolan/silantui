@@ -1,5 +1,6 @@
 //! C entry points. Callers own live handles, NUL-terminated UTF-8 inputs and
 //! correctly sized arrays for the duration of a call. See silantui.h.
+mod experiment;
 mod output;
 mod progress;
 mod report;

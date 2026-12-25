@@ -6,6 +6,7 @@ use std::{
     path::Path,
     sync::Arc,
 };
+mod experiment;
 mod file;
 mod groups;
 mod layout;
@@ -16,6 +17,7 @@ mod stream;
 mod surface;
 mod table;
 use crate::ui::clean;
+pub use experiment::*;
 pub use file::*;
 pub use groups::*;
 pub use layout::*;
@@ -268,22 +270,9 @@ impl<W: Write> ModernLogger<W> {
     }
     /// Align configuration with the banner's body and wrap between fields.
     pub fn metadata(&mut self, fields: &[(String, String)]) -> io::Result<()> {
+        let fields: Vec<_> = fields.iter().map(|(k, v)| Metric::new(k, v, "")).collect();
         let layout = LogLayout::new(self.surface()).panel_content();
-        let s = layout.inner;
-        let mut rows = Vec::new();
-        let mut row = String::new();
-        for (key, value) in fields {
-            let pair = format!("{}  {}", s.paint(&clean(key), MUTED), clean(value));
-            if !row.is_empty() && cells(&row) + cells(&pair) + 4 > s.width {
-                rows.push(std::mem::take(&mut row));
-            }
-            if !row.is_empty() {
-                row += "    "
-            }
-            row += &s.wrap(&pair);
-        }
-        rows.push(row);
-        self.print(&layout.block(&rows.join("\n")))
+        self.print(&experiment::metrics(layout, &fields))
     }
     pub fn table(&self, title: &str) -> LogTable {
         LogTable::report(title)

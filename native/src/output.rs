@@ -53,9 +53,7 @@ impl Output {
     fn claim(&self) -> io::Result<Lease> {
         let mut console = self.lock()?;
         if console.active {
-            return Err(io::Error::other(
-                "Finish the active progress or stream first",
-            ));
+            return Err(io::Error::other("Finish the active live view first"));
         }
         console.active = true;
         Ok(Lease(self.clone()))
@@ -268,6 +266,76 @@ impl Stream {
     }
 }
 impl Drop for Stream {
+    fn drop(&mut self) {
+        let _ = self.stop();
+    }
+}
+
+use silantui::{ExperimentFrame, ExperimentSession, ExperimentView};
+impl Console {
+    fn experiment(&mut self, frame: &ExperimentFrame, finished: bool) -> io::Result<()> {
+        if !finished && !self.terminal {
+            return Ok(());
+        }
+        let height = self.resize();
+        let text = frame.draw(&mut self.region, self.log.surface(), height, finished)?;
+        self.write(&text)
+    }
+}
+
+pub struct Experiment {
+    output: Output,
+    running: Option<(ExperimentSession, Lease)>,
+}
+impl Experiment {
+    pub fn open(output: &Output, title: &str, interactive: bool) -> io::Result<Self> {
+        let lease = output.claim()?;
+        let (terminal, file) = {
+            let c = output.lock()?;
+            (c.terminal, c.log.file.clone())
+        };
+        let sink = output.clone();
+        let session = ExperimentSession::start(
+            ExperimentView::new(title, file),
+            terminal,
+            interactive,
+            move |frame| {
+                sink.lock()
+                    .and_then(|mut c| c.experiment(frame, false))
+                    .is_ok()
+            },
+        )?;
+        let result = Self {
+            output: output.clone(),
+            running: Some((session, lease)),
+        };
+        result.change(|_| Ok(()))?;
+        Ok(result)
+    }
+    fn frame(&self) -> io::Result<&silantui::ExperimentFrame> {
+        let (session, _) = self
+            .running
+            .as_ref()
+            .ok_or_else(|| io::Error::other("Experiment closed"))?;
+        Ok(&session.frame)
+    }
+    pub fn record(&self, text: &str) -> io::Result<()> {
+        self.frame()?.update(|view| view.record(text))
+    }
+    pub fn change(&self, f: impl FnOnce(&mut ExperimentView) -> io::Result<()>) -> io::Result<()> {
+        let frame = self.frame()?;
+        frame.update(f)?;
+        self.output.lock()?.experiment(frame, false)
+    }
+    pub fn stop(&mut self) -> io::Result<()> {
+        if let Some((session, _lease)) = self.running.take() {
+            let frame = session.stop();
+            self.output.lock()?.experiment(&frame, true)?;
+        }
+        Ok(())
+    }
+}
+impl Drop for Experiment {
     fn drop(&mut self) {
         let _ = self.stop();
     }

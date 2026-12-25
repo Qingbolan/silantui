@@ -5,7 +5,10 @@ use pyo3::{
     types::{PyDict, PyTuple},
 };
 use silantui::*;
-use std::sync::Mutex;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 pub type Kw<'a, 'py> = Option<&'a Bound<'py, PyDict>>;
 pub fn option<'py, T: FromPyObjectOwned<'py>>(
@@ -256,8 +259,42 @@ pub struct Console {
     height: Option<usize>,
     force_terminal: Option<bool>,
     region: Mutex<LiveRegion>,
+    experiment: AtomicBool,
 }
 impl Console {
+    pub fn check_experiment(&self) -> PyResult<()> {
+        if self.experiment.load(Ordering::Acquire) {
+            return Err(pyo3::exceptions::PyRuntimeError::new_err(
+                "Finish the active experiment first",
+            ));
+        }
+        Ok(())
+    }
+    pub fn claim_experiment(&self) -> PyResult<()> {
+        if self.has_live_output() || self.experiment.swap(true, Ordering::AcqRel) {
+            return Err(pyo3::exceptions::PyRuntimeError::new_err(
+                "Finish the active view first",
+            ));
+        }
+        Ok(())
+    }
+    pub fn release_experiment(&self) {
+        self.experiment.store(false, Ordering::Release)
+    }
+    pub fn draw_experiment(
+        &self,
+        py: Python<'_>,
+        frame: &ExperimentFrame,
+        finished: bool,
+    ) -> PyResult<()> {
+        if !finished && !self.is_terminal(py)? {
+            return Ok(());
+        }
+        let surface = self.surface(py)?;
+        let height = self.height();
+        let text = frame.draw(&mut self.region.lock().unwrap(), surface, height, finished)?;
+        self.write(py, &text)
+    }
     pub fn has_live_output(&self) -> bool {
         self.region.lock().unwrap().is_active()
     }
@@ -484,6 +521,7 @@ impl Live {
             return Ok(());
         }
         let c = self.console.borrow(py);
+        c.check_experiment()?;
         if self.screen && c.is_terminal(py)? {
             c.write(py, "\x1b[?1049h\x1b[?25l")?
         }

@@ -5,10 +5,28 @@ Use the same Python logger in a terminal and a CI job. Rust renders headings, pr
 ## Install
 
 ```sh
-python -m pip install --only-binary=:all: "silantui>=1,<2"
+python -m pip install --only-binary=:all: "silantui>=1.2,<2"
 ```
 
 A compatible wheel includes the compiled extension. Building from source requires a recent stable Rust toolchain.
+
+## Compare experiment rounds
+
+![Live round comparison and foldable detail rows](https://raw.githubusercontent.com/Qingbolan/silantui/v1.2.0/assets/readme/experiment.png)
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger("validation", log_file="validation.log")
+with log.experiment("Validation", interactive=True) as view:
+    view.metrics({"Stage": "Checking results"})
+    view.round("R0", 0, 3)
+    view.round("R1", 1, 3)
+    view.details("Issues", ["Status", "Entity"],
+                 [("Miss", "Myanmar"), ("Diff", "Luxembourg")], preview=1)
+```
+
+Send updates directly from your evaluation loop. Use **d** to toggle details and **p** / **n** to change pages. Leave keyboard input off by omitting `interactive=True`. The [logger guide](https://github.com/Qingbolan/silantui/blob/v1.2.0/docs/LOGGER.md#live-experiments) covers label styles, full transcripts and CI output.
 
 ## Log a job
 

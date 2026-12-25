@@ -3,11 +3,11 @@ use output::Stream;
 use silantui::{Column, LogTable, StreamView, Surface};
 
 #[repr(C)]
-struct Field {
+pub(super) struct Field {
     key: Str,
     value: Str,
 }
-fn fields(p: *const Field, n: usize) -> Result<Vec<(String, String)>> {
+pub(super) fn fields(p: *const Field, n: usize) -> Result<Vec<(String, String)>> {
     array(p, n)?
         .iter()
         .map(|f| Ok((text(f.key)?.into(), text(f.value)?.into())))

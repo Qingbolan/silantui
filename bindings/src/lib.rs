@@ -9,6 +9,7 @@ use silantui::command::CommandCatalog;
 use silantui::*;
 use std::{path::PathBuf, time::Duration};
 mod display;
+mod experiment;
 mod logger;
 mod terminal;
 
@@ -317,5 +318,6 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?;
     terminal::register(m)?;
     logger::register(m)?;
+    m.add_class::<experiment::Experiment>()?;
     display::register(m)
 }

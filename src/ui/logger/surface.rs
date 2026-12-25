@@ -37,7 +37,7 @@ fn rgb(name: &str) -> Option<(u8, u8, u8)> {
     let n = u32::from_str_radix(hex, 16).ok()?;
     Some(((n >> 16) as u8, (n >> 8) as u8, n as u8))
 }
-fn sequence(style: &str) -> String {
+pub(super) fn sequence(style: &str) -> String {
     let mut codes = vec![];
     let mut channel = 38;
     for s in style.split_whitespace() {

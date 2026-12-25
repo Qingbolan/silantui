@@ -19,6 +19,22 @@ def reference(path):
     log.section("Evaluation pipeline")
     log.step("Encode")
     log.info("Ready")
+    log.label("Miss", "A [red]")
+    fields = [("Stage", "Learning", "info"), ("Charts", "10")]
+    log.metrics(fields)
+    with log.experiment("Evaluation") as view:
+        view.metrics(fields)
+        view.style("Review", "bold blue")
+        view.round("R0", 0, 3)
+        view.round("R1", 1, 3, [("Missing", "2")])
+        view.details(
+            "Issues", ["Status", "Entity"], [("Miss", "A"), ("Review", "B")], 1
+        )
+        view.record("raw [red] formula")
+        view.expand(True)
+        view.page(1)
+        view.toggle()
+        view.refresh()
     groups = ProgressGroups("Encode", [("A", 2), ("B", 1)], metric="Tokens")
     progress, task = log.progress(3, groups)
     with progress:
@@ -115,6 +131,8 @@ def test(root, c, cpp):
     pylog = root / "python.log"
     expected = normalized(subprocess.check_output([sys.executable, __file__, pylog]))
     assert expected.count("3 / 3 items") == 1 and "3/8" in expected
+    assert "1/2" in expected and "+1" in expected and "Review" not in expected
+    assert "Review  B" in pylog.read_text() and "raw [red] formula" not in expected
     for program in (c, cpp):
         path = root / (Path(program).stem + ".log")
         compare(

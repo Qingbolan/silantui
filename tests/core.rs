@@ -436,3 +436,59 @@ fn section_tab_fits_unicode_and_compacts_without_color() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn experiment_counts_and_detail_bounds() -> Result<()> {
+    let mut view = ExperimentView::new("Round [red]", None);
+    view.metrics(vec![Metric::new("Stage", "输入", "info")])?;
+    view.round("R0", 0, 0, vec![])?;
+    view.round("R1", 8, 10, vec![])?;
+    view.round("R2", 7, 10, vec![("Loss".into(), "0.3".into())])?;
+    view.details(
+        "Issues",
+        vec!["Status".into(), "Name".into(), "ID".into()],
+        (0..20)
+            .map(|n| vec!["Miss".into(), format!("结果 {n}"), format!("p{n}")])
+            .collect(),
+        2,
+    )?;
+    let s = Surface {
+        width: 90,
+        color: true,
+    };
+    let render = view.render(s, 22, true);
+    assert!(render.contains("Round [red]") && render.contains("-1") && !render.contains("+8"));
+    assert!(render.contains("2/20") && !render.contains("p19") && render.contains("d expand"));
+    view.expand(true);
+    view.page(1);
+    assert!(view.render(s, 22, true).contains("p19"));
+    for width in [1, 6, 12, 20, 24, 31, 36, 52, 64, 91] {
+        for height in [1, 3, 7, 10, 24] {
+            let rendered = view.render(Surface { width, ..s }, height, true);
+            assert!(rendered.lines().count() <= height);
+            for line in rendered.lines() {
+                assert!(cells(line) <= width, "{width} {height} {line:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn experiment_invalid_update_keeps_previous_view() -> Result<()> {
+    let mut view = ExperimentView::new("Experiment", None);
+    view.round("R0", 2, 3, vec![])?;
+    let s = Surface {
+        width: 80,
+        color: false,
+    };
+    let original = view.render(s, 16, false);
+    assert!(view.round("R0", 4, 3, vec![]).is_err());
+    assert!(
+        view.details("bad", vec!["Name".into()], vec![vec![]], 1)
+            .is_err()
+    );
+    assert!(view.style("Miss", "invalid").is_err());
+    assert_eq!(original, view.render(s, 16, false));
+    Ok(())
+}

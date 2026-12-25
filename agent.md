@@ -6,17 +6,17 @@ SilanTUI is a Rust terminal toolkit. Python applications import `ModernLogger` f
 
 ## How do I link C or C++?
 
-Download a [platform SDK](README.md#native-sdk) and use `find_package(SilanTUI 1.1 CONFIG REQUIRED)`. Link `SilanTUI::static` or `SilanTUI::silantui`. See [the API mapping](docs/NATIVE.md) and the [C](native/tests/job.c) and [C++](native/tests/job.cpp) consumers. Both use the Rust logger directly.
+Download a [platform SDK](README.md#native-sdk) and use `find_package(SilanTUI 1.2 CONFIG REQUIRED)`. Link `SilanTUI::static` or `SilanTUI::silantui`. See [the API mapping](docs/NATIVE.md) and the [C](native/tests/job.c) and [C++](native/tests/job.cpp) consumers. Both use the Rust logger directly.
 
 ## How do I add logging to another repository?
 
-Install the [1.1.1 wheel from PyPI](https://pypi.org/project/silantui/1.1.1/) in the application's environment.
+Install the [1.2.0 wheel from PyPI](https://pypi.org/project/silantui/1.2.0/) in the application's environment.
 
 ```sh
-python -m pip install --only-binary=:all: silantui==1.1.1
+python -m pip install --only-binary=:all: silantui==1.2.0
 ```
 
-Pin the application lockfile to `silantui==1.1.1` or use `silantui>=1.1,<2` as a library requirement. Verify the selected interpreter with `python -c "import silantui; print(silantui.__version__, silantui.__file__)"`. A matching wheel needs neither Rust nor Tide on the consumer machine.
+Pin the application lockfile to `silantui==1.2.0` or use `silantui>=1.2,<2` as a library requirement. Verify the selected interpreter with `python -c "import silantui; print(silantui.__version__, silantui.__file__)"`. A matching wheel needs neither Rust nor Tide on the consumer machine.
 
 ## How do I extend ModernLogger?
 
@@ -45,6 +45,10 @@ Use a domain method for repeated actions. A custom constructor can accept its ow
 | Show parallel work | `ProgressGroups` from `silantui.logging` | Display per-group counts with a total |
 | Report an event | `info`, `warning`, `error`, `success`, `stage` | Write a message without changing the step counter |
 | Present results | `table(title)`, `print(table)` | Show comparable results in columns |
+
+## How do I report a running experiment?
+
+Use `ModernLogger.experiment` with SilanTUI 1.2 or later. Open one view before the first slow call, set the current stage with `view.metrics`, and submit `view.round` and `view.details` directly from each evaluation callback. Keep large diagnostic strings in `view.record`. Enable `interactive=True` only when the view can own terminal input. See [Python](docs/LOGGER.md#live-experiments) and [C and C++](docs/NATIVE.md#live-experiments).
 
 ## How should CI handle output and failures?
 

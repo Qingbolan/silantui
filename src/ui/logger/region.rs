@@ -82,7 +82,7 @@ impl LiveRegion {
         // With fixed geometry, replace only changed rows. This keeps the activity
         // tail and completed groups still on slower terminals and over SSH.
         if !resized
-            && capacity > 0
+            && (capacity > 0 || (self.size.is_some() && self.frame.contains('\n')))
             && self.capacity == capacity
             && self.frame.lines().count() == frame.lines().count()
         {

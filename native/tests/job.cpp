@@ -53,6 +53,21 @@ int main(int argc, char **argv) {
   log.section("Evaluation pipeline");
   log.step("Encode");
   log.info("Ready");
+  log.label("Miss", "A [red]");
+  log.metrics({{"Stage", "Learning", "info"}, {"Charts", "10", nullptr}});
+  {
+    auto view = log.experiment("Evaluation");
+    view.metrics({{"Stage", "Learning", "info"}, {"Charts", "10", nullptr}});
+    view.style("Review", "bold blue");
+    view.round("R0", 0, 3);
+    view.round("R1", 1, 3, {{"Missing", "2"}});
+    view.details("Issues", {"Status", "Entity"}, {{"Miss", "A"}, {"Review", "B"}}, 1);
+    view.record("raw [red] formula");
+    view.expand(true);
+    view.page(1);
+    view.toggle();
+    view.refresh();
+  }
   {
     ProgressGroups g("Encode", {{"A", 2}, {"B", 1}}, "items", "Tokens");
     auto p = log.progress(3, g);

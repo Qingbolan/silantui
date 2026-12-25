@@ -10,6 +10,10 @@
 | `banner`, `metadata`, `section`, `step` | Same method names | `silantui_banner`, `silantui_metadata`, `silantui_section`, `silantui_step` |
 | `info`, `debug`, `warning`, `error`, `critical`, `exception` | Same method names | Prefix each name with `silantui_` |
 | `stage`, `highlight`, `success`, `gradient_text`, `info_panel`, `error_box`, `file_saved`, `print` | Same method names | Prefix each name with `silantui_` |
+| `label`, `metrics` | Same method names | `silantui_label`, `silantui_metrics` |
+| `experiment` | `experiment` | `silantui_experiment_new`, `silantui_experiment_free` |
+| `view.metrics`, `round`, `details`, `style`, `record` | Same method names | Prefix each method with `silantui_experiment_` |
+| `expand`, `toggle`, `page`, `refresh`, `stop` | Same method names | Prefix each method with `silantui_experiment_` |
 | `table`, `add_column`, `add_row`, `print(table)` | Same method names | `silantui_table`, `silantui_add_column`, `silantui_add_row`, `silantui_print_table` |
 | `progress`, `progress_bar`, `tmp_progress` | Scope starts and stops the bar | Create a task with the corresponding `silantui_` function, call `silantui_progress_start`, then `silantui_progress_stop` |
 | `progress.advance(task, n)` | `progress.advance(n)` | `silantui_advance(task, n)` |
@@ -28,7 +32,54 @@ Initialize options with `silantui_defaults()` or `silantui::defaults()`. Options
 
 C status calls return 0 on success and -1 on failure. Constructors return NULL on failure. Check `silantui_last_error()` immediately on the same thread. C++ reports failures as `std::runtime_error`. Explicitly call `stop()` to check for final write failures. Destructors perform best-effort cleanup.
 
-Use one active progress display or stream per logger. Show parallel jobs with one grouped task. Its total must equal the sum of group sizes. One completed item advances both its group and the overall task. The group value adds a measurement such as tokens, bytes or records. See [concurrent workers](../native/tests/job.cpp) and the [C lifecycle](../native/tests/job.c).
+Use one active progress display, experiment or stream per logger. Show parallel jobs with one grouped task. Its total must equal the sum of group sizes. One completed item advances both its group and the overall task. The group value adds a measurement such as tokens, bytes or records. See [concurrent workers](../native/tests/job.cpp) and the [C lifecycle](../native/tests/job.c).
+
+## Live experiments
+
+Use the [1.2.0 SDK](../README.md#native-sdk) or later. Both examples take an existing logger and receive events directly from the running job. See [display rules and controls](LOGGER.md#live-experiments).
+
+```cpp
+#include <silantui/silantui.hpp>
+
+void evaluate(silantui::ModernLogger& log) {
+    log.label("Miss", "Myanmar");
+    auto view = log.experiment("Evaluation", true);
+    view.metrics({{"Stage", "Learning", "info"}});
+    view.round("R0", 0, 3);
+    view.round("R1", 1, 3, {{"Missing", "2"}});
+    view.details("Residuals", {"Status", "Entity"},
+                 {{"Miss", "Myanmar"}, {"Diff", "Turkey"}}, 1);
+    view.stop();
+}
+```
+
+C passes a row-major array of strings. The count after the cells is the number of rows. The final argument selects how many rows to preview.
+
+```c
+#include <silantui/silantui.h>
+#include <stdio.h>
+
+int evaluate(silantui_logger *log) {
+    silantui_metric stage = {"Stage", "Learning", "info"};
+    silantui_field missing = {"Missing", "2"};
+    const char *columns[] = {"Status", "Entity"};
+    const char *cells[] = {"Miss", "Myanmar", "Diff", "Turkey"};
+    silantui_experiment *view = NULL;
+    if (silantui_label(log, "Miss", "Myanmar", NULL)) goto fail;
+    view = silantui_experiment_new(log, "Evaluation", 1);
+    if (!view || silantui_experiment_metrics(view, &stage, 1) ||
+        silantui_experiment_round(view, "R0", 0, 3, NULL, 0) ||
+        silantui_experiment_round(view, "R1", 1, 3, &missing, 1) ||
+        silantui_experiment_details(view, "Residuals", columns, 2, cells, 2, 1) ||
+        silantui_experiment_stop(view)) goto fail;
+    silantui_experiment_free(view);
+    return 0;
+fail:
+    puts(silantui_last_error());
+    silantui_experiment_free(view);
+    return -1;
+}
+```
 
 ## Resume across languages
 

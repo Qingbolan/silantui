@@ -136,6 +136,48 @@ public:
   void stop() const { detail::check(silantui_stream_stop(get())); }
 };
 
+class Experiment : public detail::Handle<silantui_experiment, silantui_experiment_free> {
+  friend class ModernLogger;
+  explicit Experiment(silantui_experiment *raw) : Handle(raw) {}
+
+public:
+  void style(const std::string &label, const std::string &style) const {
+    detail::check(silantui_experiment_style(get(), label.c_str(), style.c_str()));
+  }
+  void metrics(std::initializer_list<silantui_metric> fields) const {
+    detail::check(silantui_experiment_metrics(get(), fields.begin(), fields.size()));
+  }
+  void round(const std::string &name, uint64_t correct, uint64_t total,
+             std::initializer_list<silantui_field> fields = {}) const {
+    detail::check(silantui_experiment_round(get(), name.c_str(), correct, total, fields.begin(),
+                                           fields.size()));
+  }
+  void details(const std::string &title, const std::vector<std::string> &columns,
+               const std::vector<std::vector<std::string>> &rows, size_t preview = 5) const {
+    std::vector<const char *> names, cells;
+    for (const auto &column : columns)
+      names.push_back(column.c_str());
+    for (const auto &row : rows) {
+      if (row.size() != columns.size())
+        throw std::invalid_argument("Each detail row must match the column list");
+      for (const auto &value : row)
+        cells.push_back(value.c_str());
+    }
+    detail::check(silantui_experiment_details(get(), title.c_str(), names.data(), names.size(),
+                                             cells.data(), rows.size(), preview));
+  }
+  void expand(bool expanded) const {
+    detail::check(silantui_experiment_expand(get(), expanded));
+  }
+  void toggle() const { detail::check(silantui_experiment_toggle(get())); }
+  void page(int32_t delta) const { detail::check(silantui_experiment_page(get(), delta)); }
+  void record(const std::string &text) const {
+    detail::check(silantui_experiment_record(get(), text.c_str()));
+  }
+  void refresh() const { detail::check(silantui_experiment_refresh(get())); }
+  void stop() const { detail::check(silantui_experiment_stop(get())); }
+};
+
 class ModernLogger : public detail::Handle<silantui_logger, silantui_logger_free> {
   explicit ModernLogger(silantui_logger *raw) : Handle(raw) {}
   static silantui_logger *create(const std::string &name, Options o) {
@@ -211,6 +253,16 @@ public:
   }
   void file_saved(const std::string &path, const char *name = nullptr) const {
     detail::check(silantui_file_saved(get(), path.c_str(), name));
+  }
+  void label(const std::string &label, const std::string &message,
+             const char *style = nullptr) const {
+    detail::check(silantui_label(get(), label.c_str(), message.c_str(), style));
+  }
+  void metrics(std::initializer_list<silantui_metric> fields) const {
+    detail::check(silantui_metrics(get(), fields.begin(), fields.size()));
+  }
+  Experiment experiment(const std::string &title = "Experiment", bool interactive = false) const {
+    return Experiment(silantui_experiment_new(get(), title.c_str(), interactive));
   }
   Table table(const std::string &title = "") const { return Table(title); }
   void print(const Table &t) const { detail::check(silantui_print_table(get(), t.get())); }

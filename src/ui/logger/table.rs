@@ -17,6 +17,7 @@ pub struct LogTable {
     pub framed: bool,
     pub padding: usize,
     report: bool,
+    literal_headers: bool,
 }
 impl LogTable {
     pub fn new(title: &str) -> Self {
@@ -29,6 +30,7 @@ impl LogTable {
             framed: true,
             padding: 1,
             report: false,
+            literal_headers: false,
             header_style: "bold".into(),
         }
     }
@@ -40,6 +42,13 @@ impl LogTable {
             padding: 3,
             header_style: MUTED.into(),
             ..Self::new(title)
+        }
+    }
+    pub(super) fn compact() -> Self {
+        Self {
+            expand: false,
+            literal_headers: true,
+            ..Self::report("")
         }
     }
     pub fn add_column(mut self, name: &str) -> Self {
@@ -70,7 +79,17 @@ impl LogTable {
         if n == 0 {
             return s.markup(&self.title);
         }
-        let header: Vec<_> = self.columns.iter().map(|c| s.markup(&c.name)).collect();
+        let header: Vec<_> = self
+            .columns
+            .iter()
+            .map(|c| {
+                if self.literal_headers {
+                    c.name.clone()
+                } else {
+                    s.markup(&c.name)
+                }
+            })
+            .collect();
         let mut widths: Vec<_> = self
             .columns
             .iter()
