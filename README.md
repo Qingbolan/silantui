@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
+  <a href="#numbered-headings">Headings</a> ·
   <a href="#live-experiments">Live experiments</a> ·
   <a href="#parallel-jobs">Parallel jobs</a> ·
   <a href="#native-sdk">C &amp; C++</a> ·
@@ -25,12 +26,13 @@
   <a href="docs/LOGGER.md">Logger reference</a>
 </p>
 
-![Terminal replay showing a running comparison, six source tables, three rounds and a queued summary](assets/readme/actions.gif)
+![A rounded chapter tab above numbered sections, a running comparison and six expandable tables](assets/readme/actions.gif)
 
 <p align="center">
-  <sub>Release validation · 300 sample records · 6 tables · 3 rounds</sub><br>
+  <sub>Release validation · 300 sample records · 6 tables · 3 rounds · Kitty graphics</sub><br>
   <a href="examples/live_steps.py">Run the demo</a> ·
   <a href="assets/readme/actions-expanded.png">Inspect a frame</a> ·
+  <a href="#numbered-headings">Chapter styling</a> ·
   <a href="docs/LOGGER.md#live-steps">Step lifecycle</a>
 </p>
 
@@ -45,10 +47,10 @@ After the second round, 14 records are missing. Expand the table to see where th
 
 ### Python
 
-Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.3.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
+Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.4.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
 
 ```sh
-python -m pip install silantui==1.3.0
+python -m pip install silantui==1.4.0
 ```
 
 For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use the tagged crate](#rust).
@@ -59,20 +61,20 @@ For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use
 Pip can also select a wheel directly from the GitHub release.
 
 ```sh
-python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.3.0 silantui==1.3.0
+python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.4.0 silantui==1.4.0
 ```
 
 Download a compatible wheel from [Releases](https://github.com/Qingbolan/silantui/releases) or use the GitHub CLI to let pip select it locally.
 
 ```sh
-gh release download v1.3.0 -R Qingbolan/silantui -p '*.whl' -D wheels
-python -m pip install --no-index --find-links wheels silantui==1.3.0
+gh release download v1.4.0 -R Qingbolan/silantui -p '*.whl' -D wheels
+python -m pip install --no-index --find-links wheels silantui==1.4.0
 ```
 
 With Git and stable Rust installed, build the tagged source directly.
 
 ```sh
-python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.3.0"
+python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.4.0"
 ```
 
 </details>
@@ -109,6 +111,29 @@ A **section** groups related work and restarts numbering at 01. An **action** ow
 Use `log.step("Read records")` for a one-time marker. Use `with log.action(...)` for live status. Both share one counter. Redirected jobs keep plain numbered headings and omit previews.
 
 Try the [complete Python example](examples/benchmark.py) or [subclass the logger](examples/ci_check.py) to give a build its own reporting methods. The [GEM-Bench contract test](tests/test_bindings.py) covers all 19 original logger methods.
+
+## Numbered headings
+
+Start a chapter when the job enters a new phase. Use sections for subjects and subsections for related actions. SilanTUI 1.4 numbers all three levels as you go.
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger("validation", persist=False)
+log.chapter("Release validation")   # 1
+log.section("Source tables")        # 1.1
+log.subsection("Record matching")   # 1.1.1
+with log.action("Compare records"):
+    log.metrics({"Checked": 300, "Missing": 14})
+
+log.subsection("Key repair")        # 1.1.2
+log.step("Resolve missing keys")    # 01
+assert log.heading_number == "1.1.2"
+```
+
+In Ghostty and Kitty, a rounded chapter tab slopes into a thin rule. Its outer edge lines up with the section numbers, step markers and progress bars. A section uses a bold title and a rule. A subsection uses a muted number. The title text stays selectable.
+
+Each heading restarts steps at **01**. Jobs that only call `section()` keep their unnumbered tabs. [Resume a run](docs/LOGGER.md#numbered-headings) to recover its heading path and current step.
 
 ## Live experiments
 
@@ -179,7 +204,7 @@ The **Test** row finishes first, after one item and 11 tokens. The **Train** row
 <details>
 <summary>Terminal graphics, resizing and output costs</summary>
 
-Python live progress refreshes at 10 Hz with an immediate final frame. The active region adapts to terminal size changes. In Ghostty and Kitty, the one-row section tab is drawn behind selectable text. Other color terminals use a compact band. Set `SILANTUI_GRAPHICS=off` to disable graphics.
+Python live progress refreshes at 10 Hz with an immediate final frame. The active region adapts to terminal size changes. Terminals with Kitty graphics support draw the top-level tab in one row. Other color terminals use a compact band. Set `SILANTUI_GRAPHICS=off` to disable graphics.
 
 Run `python examples/bench_logger.py` to measure 10,000 updates across four groups, including the number of writes and bytes sent to an in-memory sink.
 
@@ -213,11 +238,11 @@ For disposable CI jobs use `persist=False`. An error message leaves the process 
 
 Use the same Rust renderer from C11 or C++17. The SDK includes both headers, a shared library, a static library and a relocatable CMake package. Applications using the SDK run without Python or a Rust toolchain.
 
-| Download 1.3.0 | x86-64 | Arm64 |
+| Download 1.4.0 | x86-64 | Arm64 |
 | --- | --- | --- |
-| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.3.0/silantui-native-1.3.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.3.0/silantui-native-1.3.0-linux-arm64.zip) |
-| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.3.0/silantui-native-1.3.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.3.0/silantui-native-1.3.0-macos-arm64.zip) |
-| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.3.0/silantui-native-1.3.0-windows-x86_64.zip) | — |
+| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.4.0/silantui-native-1.4.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.4.0/silantui-native-1.4.0-linux-arm64.zip) |
+| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.4.0/silantui-native-1.4.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.4.0/silantui-native-1.4.0-macos-arm64.zip) |
+| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.4.0/silantui-native-1.4.0-windows-x86_64.zip) | — |
 
 The Linux shared libraries require glibc 2.39 or newer. On older distributions, [build the SDK locally](docs/NATIVE.md#build-and-verify-locally). Python wheels use their own manylinux compatibility tags.
 
@@ -226,7 +251,7 @@ Extract the ZIP into `sdk/` beside your `CMakeLists.txt`. This example links the
 ```cmake
 cmake_minimum_required(VERSION 3.18)
 project(batch LANGUAGES CXX)
-find_package(SilanTUI 1.3 CONFIG REQUIRED)
+find_package(SilanTUI 1.4 CONFIG REQUIRED)
 add_executable(batch main.cpp)
 target_compile_features(batch PRIVATE cxx_std_17)
 target_link_libraries(batch PRIVATE SilanTUI::static)
@@ -296,7 +321,7 @@ See the [API mapping and recovery guide](docs/NATIVE.md), [C header](native/incl
 
 ## Rust
 
-Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.3.0`. The standalone binary runs without Python.
+Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.4.0`. The standalone binary runs without Python.
 
 ```rust
 use silantui::{Level, ModernLogger};

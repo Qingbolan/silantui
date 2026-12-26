@@ -36,6 +36,8 @@ with log.progress_bar(len(rows), "Responses") as (progress, task):
 log.success("Validation passed")
 ```
 
+With SilanTUI 1.4 or later, call `chapter`, `section`, then `subsection` with plain titles for [automatic numbering](../../docs/LOGGER.md#numbered-headings). Read `heading_number` after resume. Finish each live action before starting a new heading.
+
 Use `section` when the subject changes. It resets the counter. `step` numbers an action, `stage` emphasizes a message without affecting that counter, and `info` records an event. A short job may only need one action and a progress bar. The logger draws the title and rule itself.
 
 ## Track a step through completion

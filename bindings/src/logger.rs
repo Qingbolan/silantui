@@ -88,6 +88,20 @@ impl Logger {
         };
         console.emit(py, &String::from_utf8(frame).map_err(err)?)
     }
+    fn render_heading(
+        slf: &Bound<'_, Self>,
+        render: impl FnOnce(&mut ModernLogger<Vec<u8>>) -> std::io::Result<()>,
+    ) -> PyResult<()> {
+        let graphics = if Self::console(slf)?.borrow().has_live_output() {
+            silantui::SectionGraphics::Text
+        } else {
+            silantui::SectionGraphics::detect()
+        };
+        Self::render(slf, |l| {
+            l.section_graphics = graphics;
+            render(l)
+        })
+    }
     fn record(
         slf: &Bound<'_, Self>,
         level: Level,
@@ -332,6 +346,18 @@ impl Logger {
         Ok(())
     }
     #[getter]
+    fn current_chapter(&self) -> PyResult<String> {
+        Ok(self.core()?.current_chapter().into())
+    }
+    #[getter]
+    fn current_subsection(&self) -> PyResult<String> {
+        Ok(self.core()?.current_subsection().into())
+    }
+    #[getter]
+    fn heading_number(&self) -> PyResult<String> {
+        Ok(self.core()?.heading_number())
+    }
+    #[getter]
     fn current_section(&self) -> PyResult<String> {
         Ok(self.core()?.current_section().into())
     }
@@ -467,16 +493,17 @@ impl Logger {
     fn stage(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
         Self::render(slf, |l| l.stage(message))
     }
+    /// Start a numbered chapter. The first section inside it is 1.1.
+    fn chapter(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
+        Self::render_heading(slf, |l| l.chapter(message))
+    }
+    /// Advance the third level inside a chapter and section.
+    fn subsection(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
+        Self::render(slf, |l| l.subsection(message))
+    }
+    /// Start a section and restart steps. Numbered after chapter().
     fn section(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
-        let graphics = if Self::console(slf)?.borrow().has_live_output() {
-            silantui::SectionGraphics::Text
-        } else {
-            silantui::SectionGraphics::detect()
-        };
-        Self::render(slf, |l| {
-            l.section_graphics = graphics;
-            l.section(message)
-        })
+        Self::render_heading(slf, |l| l.section(message))
     }
     /// Run one action and mark its outcome on context exit.
     #[pyo3(signature=(message, *, next_step=None))]

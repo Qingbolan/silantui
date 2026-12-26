@@ -7,7 +7,8 @@ class ModernLogger(_ModernLogger):
     """Rust-backed base class for application loggers.
 
     Add domain methods in a subclass and pass logger options through super().
-    Calling section() resets the step counter. Each step() increments it.
+    Start with chapter() to number sections and subsections automatically.
+    Each heading resets the step counter. Each step() increments it.
     Use persist=False for jobs that only need a console transcript.
     """
 

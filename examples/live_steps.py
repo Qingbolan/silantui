@@ -7,7 +7,9 @@ from silantui import ModernLogger
 
 def main():
     log = ModernLogger("validation", persist=False)
-    log.section("Release validation")
+    log.chapter("Release validation")
+    log.section("Source tables")
+    log.subsection("Record matching")
     sources = ["Orders", "Accounts", "Invoices", "Payments", "Returns", "Inventory"]
     rounds = [
         ("R0  Baseline", [43, 50, 32, 41, 38, 50]),

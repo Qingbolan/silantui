@@ -177,6 +177,18 @@ extern "C" fn silantui_log_path(p: Logger) -> Str {
     })
 }
 #[unsafe(no_mangle)]
+extern "C" fn silantui_current_chapter(p: Logger) -> Str {
+    string(|| Ok(get(p)?.lock()?.log.current_chapter().into()))
+}
+#[unsafe(no_mangle)]
+extern "C" fn silantui_current_subsection(p: Logger) -> Str {
+    string(|| Ok(get(p)?.lock()?.log.current_subsection().into()))
+}
+#[unsafe(no_mangle)]
+extern "C" fn silantui_heading_number(p: Logger) -> Str {
+    string(|| Ok(get(p)?.lock()?.log.heading_number()))
+}
+#[unsafe(no_mangle)]
 extern "C" fn silantui_current_section(p: Logger) -> Str {
     string(|| Ok(get(p)?.lock()?.log.current_section().into()))
 }
@@ -216,7 +228,9 @@ message!(silantui_exception, error);
 message!(silantui_highlight, highlight);
 message!(silantui_success, success);
 message!(silantui_stage, stage);
+message!(silantui_chapter, chapter);
 message!(silantui_section, section);
+message!(silantui_subsection, subsection);
 message!(silantui_step, step);
 
 #[unsafe(no_mangle)]

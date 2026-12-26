@@ -729,3 +729,81 @@ def test_step_preview_never_advances_counter_or_appears_in_pipes():
     assert "\x1b" not in stream.getvalue()
     assert "Step 01 failed" in stream.getvalue()
     assert "Step 02   Retry" in stream.getvalue()
+
+
+def test_numbered_outline_survives_actions_and_resume(tmp_path):
+    path = tmp_path / "outline.log"
+    log = ModernLogger(log_file=path)
+    log.console = Console(file=io.StringIO(), width=80, force_terminal=True)
+    assert log.heading_number == ""
+    log.chapter("Learn")
+    assert log.heading_number == "1"
+    with pytest.raises(ValueError, match="chapter and section"):
+        log.subsection("Missing parent")
+    log.section("Published charts")
+    assert log.heading_number == "1.1"
+    log.subsection("Source")
+    with log.action("Read", next_step="Compare"):
+        for change in (log.chapter, log.section, log.subsection):
+            with pytest.raises(OSError, match="running step"):
+                change("Blocked")
+        log.stage("Ready")
+    assert (log.heading_number, log.step_number) == ("1.1.1", 1)
+
+    log = ModernLogger.resume(path)
+    assert log.current_chapter == "Learn"
+    assert log.current_section == "Published charts"
+    assert log.current_subsection == "Source"
+    assert (log.heading_number, log.step_number) == ("1.1.1", 1)
+    log.step("Compare")
+    assert log.step_number == 2
+    log.subsection("Entities")
+    assert (log.heading_number, log.step_number) == ("1.1.2", 0)
+    log.section("Replay")
+    assert (log.heading_number, log.current_subsection) == ("1.2", "")
+    log.subsection("Rules")
+    assert log.heading_number == "1.2.1"
+    log.chapter("Verify")
+    assert (log.heading_number, log.current_section, log.current_subsection) == ("2", "", "")
+    log.section("Checks")
+    assert log.heading_number == "2.1"
+    saved = path.read_text(encoding="utf-8")
+    assert "1  Learn\n1.1  Published charts\n1.1.1  Source\n" in saved
+    assert "Step 02   Compare" in saved and "1.1.2  Entities" in saved
+    assert "\x1b" not in saved and "Blocked" not in saved and "Missing parent" not in saved
+
+
+@pytest.mark.parametrize("width,margin", [(31, 0), (60, 1), (112, 2)])
+def test_only_chapters_use_graphics_in_a_numbered_outline(monkeypatch, tmp_path, width, margin):
+    import re
+
+    monkeypatch.setenv("SILANTUI_GRAPHICS", "kitty")
+    path = tmp_path / "chapters.log"
+    stream = io.StringIO()
+    log = ModernLogger(log_file=path)
+    log.console = Console(file=stream, width=width, force_terminal=True)
+    log.chapter("学习")
+    log.section("Evidence")
+    log.subsection("Charts")
+    log.step("Read")
+    log.subsection("Rules")
+    log.section("Results")
+    log.chapter("Verify")
+    rows = stream.getvalue().splitlines()
+    assert [i for i, row in enumerate(rows) if "\x1b_G" in row] == [0, 11]
+    assert rows[0].count("a=T,") == 1
+    assert f"c={width - 2 * margin},r=1,z=-1,C=1,q=2" in rows[0]
+    assert "\x1b[8D" in rows[0] and rows[0].endswith("\x1b[8C")
+    assert "48;2;" not in stream.getvalue()
+    assert [i for i, row in enumerate(rows) if not row] == [1, 4, 6, 8, 10]
+    plain = [re.sub(r"\x1b\[[0-9;]*m", "", row) for row in rows]
+    assert plain[0].startswith(" " * (margin + 1) + "1  学习")
+    assert plain[2].startswith(" " * margin + "1.1  Evidence  ─")
+    assert plain[3] == " " * margin + "1.1.1  Charts"
+    assert "\x1b[1m" in rows[2] and "\x1b[1m" not in rows[3]
+    assert plain[5].startswith(" " * margin + "❯ 01  Read")
+    assert plain[7].strip() == "1.1.2  Rules"
+    assert path.read_text(encoding="utf-8").splitlines() == [
+        "1  学习", "1.1  Evidence", "1.1.1  Charts", " " * margin + "Step 01   Read",
+        "1.1.2  Rules", "1.2  Results", "2  Verify",
+    ]

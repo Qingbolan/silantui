@@ -55,6 +55,9 @@ void silantui_logger_free(silantui_logger *);
 const char *silantui_log_path(silantui_logger *);
 const char *silantui_name(silantui_logger *);
 int32_t silantui_set_name(silantui_logger *, const char *);
+const char *silantui_current_chapter(silantui_logger *);
+const char *silantui_current_subsection(silantui_logger *);
+const char *silantui_heading_number(silantui_logger *);
 const char *silantui_current_section(silantui_logger *);
 size_t silantui_step_number(silantui_logger *);
 int32_t silantui_banner(silantui_logger *, const char *project, const char *title,
@@ -72,6 +75,8 @@ int32_t silantui_exception(silantui_logger *, const char *message);
 int32_t silantui_highlight(silantui_logger *, const char *message);
 int32_t silantui_success(silantui_logger *, const char *message);
 int32_t silantui_stage(silantui_logger *, const char *message);
+int32_t silantui_chapter(silantui_logger *, const char *message);
+int32_t silantui_subsection(silantui_logger *, const char *message);
 int32_t silantui_section(silantui_logger *, const char *message);
 int32_t silantui_step(silantui_logger *, const char *message);
 /* next may be NULL. Close nested views before ending the step. */

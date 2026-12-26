@@ -2,7 +2,7 @@
 
 [TideMark](https://github.com/Qingbolan/TideMark) 1.0.0 resolves the version from Git. Use a complete checkout with its annotated release tags. The [policy](.tidemark.toml) uses local tags, UTC+08:00 and no cache. An annotated `v1.0.0` on the first stable commit establishes epoch 1. The same commit resolves to `1.0.0`. Subsequent coordinates follow Tide's epoch, day and commit index. Reserve annotated tags for new epochs. Use lightweight tags matching the package version for ordinary releases.
 
-Tide numbers commits after the anchor starting at one. A release such as 1.3.0 therefore needs an explicit package version. [The release map](scripts/releases.json) assigns a package version to a specific Tide coordinate. Unmapped builds use their raw coordinate. Run `python scripts/version.py receipt` to inspect both values and the exact commit. Check that the package version advances before publishing. A tag build checks the committed snapshot and tag against that receipt. Never move a published tag.
+Tide numbers commits after the anchor starting at one. A release such as 1.4.0 therefore needs an explicit package version. [The release map](scripts/releases.json) assigns a package version to a specific Tide coordinate. Unmapped builds use their raw coordinate. Run `python scripts/version.py receipt` to inspect both values and the exact commit. Check that the package version advances before publishing. A tag build checks the committed snapshot and tag against that receipt. Never move a published tag.
 
 ## Local builds
 
@@ -25,10 +25,10 @@ The [platform workflow](.github/workflows/platforms.yml) resolves Tide once, bin
 
 For the existing PyPI project `silantui`, register a [trusted publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) with owner `Qingbolan`, repository `silantui`, workflow `platforms.yml` and GitHub environment `pypi`. Protect that environment with the project's release approval rules.
 
-The workflow must exist on the default branch and the release tag must be available on GitHub. Pushes and pull requests only build and test. After release approval, dispatch the workflow against the intended version tag. For the 1.3.0 release use the following command.
+The workflow must exist on the default branch and the release tag must be available on GitHub. Pushes and pull requests only build and test. After release approval, dispatch the workflow against the intended version tag. For the 1.4.0 release use the following command.
 
 ```sh
-gh workflow run platforms.yml --ref v1.3.0 -f publish=true
+gh workflow run platforms.yml --ref v1.4.0 -f publish=true
 ```
 
 Verify the [published files](https://pypi.org/project/silantui/#files) and install the pinned release in a fresh environment before updating downstream CI.

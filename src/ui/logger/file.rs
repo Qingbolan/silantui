@@ -1,4 +1,4 @@
-use super::{ProgressState, plain};
+use super::{ProgressState, outline::Outline, plain};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},
@@ -15,8 +15,8 @@ use std::{
 struct RunState {
     version: u8,
     name: String,
-    section: String,
-    step: usize,
+    #[serde(flatten)]
+    outline: Outline,
     task: Option<ProgressState>,
 }
 
@@ -93,7 +93,7 @@ impl LogFile {
         };
         let state: RunState = serde_json::from_slice(&data)?;
         if state.version != 1
-            || state.step == usize::MAX
+            || !state.outline.valid()
             || state.task.as_ref().is_some_and(|t| {
                 t.completed >= t.total
                     || t.transient
@@ -108,9 +108,9 @@ impl LogFile {
         *log.state.get_mut().unwrap() = state;
         Ok(log)
     }
-    pub(super) fn context(&self) -> (String, String, usize) {
+    pub(super) fn context(&self) -> (String, Outline) {
         let state = self.state.lock().unwrap();
-        (state.name.clone(), state.section.clone(), state.step)
+        (state.name.clone(), state.outline.clone())
     }
     pub fn pending(&self) -> Option<ProgressState> {
         self.state.lock().unwrap().task.clone()
@@ -122,11 +122,10 @@ impl LogFile {
         crate::session::atomic_write(&self.state_path(), &serde_json::to_vec(&*state)?)
             .map_err(io::Error::other)
     }
-    pub(super) fn outline(&self, name: &str, section: &str, step: usize) -> io::Result<()> {
+    pub(super) fn outline(&self, name: &str, outline: &Outline) -> io::Result<()> {
         self.save(|state| {
             state.name = name.into();
-            state.section = section.into();
-            state.step = step;
+            state.outline.clone_from(outline);
         })
     }
     pub fn transcript(&self, text: &str) -> io::Result<()> {

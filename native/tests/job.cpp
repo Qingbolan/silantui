@@ -14,6 +14,8 @@ int main(int argc, char **argv) {
   CHECK(argc == 3);
   if (std::string(argv[2]) == "resume") {
     auto log = ModernLogger::resume(argv[1]);
+    CHECK(log.current_chapter() == "Evaluation" && log.current_subsection() == "Embeddings");
+    CHECK(log.heading_number() == "1.1.1");
     CHECK(log.current_section() == "Evaluation pipeline" && log.step_number() == 1);
     CHECK(log.name() == "evaluation" && !log.log_path().empty());
     auto task = log.resume_progress();
@@ -50,7 +52,9 @@ int main(int argc, char **argv) {
   CHECK(version() == argv[2]);
   log.banner("GemBench", "Evaluation", "Offline");
   log.metadata({{"Workers", "2"}, {"Model", "MiniLM"}});
+  log.chapter("Evaluation");
   log.section("Evaluation pipeline");
+  log.subsection("Embeddings");
   log.action("Encode", [&] { log.info("Ready"); }, "Score");
   log.label("Miss", "A [red]");
   log.metrics({{"Stage", "Learning", "info"}, {"Charts", "10", nullptr}});

@@ -195,6 +195,9 @@ public:
   std::string name() const { return detail::require(silantui_name(get())); }
   void set_name(const std::string &name) { detail::check(silantui_set_name(get(), name.c_str())); }
   std::string log_path() const { return detail::require(silantui_log_path(get())); }
+  std::string current_chapter() const { return detail::require(silantui_current_chapter(get())); }
+  std::string current_subsection() const { return detail::require(silantui_current_subsection(get())); }
+  std::string heading_number() const { return detail::require(silantui_heading_number(get())); }
   std::string current_section() const { return detail::require(silantui_current_section(get())); }
   size_t step_number() const { return detail::count(silantui_step_number(get())); }
   void print(const std::string &message) const {
@@ -226,6 +229,12 @@ public:
   }
   void stage(const std::string &message) const {
     detail::check(silantui_stage(get(), message.c_str()));
+  }
+  void chapter(const std::string &message) const {
+    detail::check(silantui_chapter(get(), message.c_str()));
+  }
+  void subsection(const std::string &message) const {
+    detail::check(silantui_subsection(get(), message.c_str()));
   }
   void section(const std::string &message) const {
     detail::check(silantui_section(get(), message.c_str()));

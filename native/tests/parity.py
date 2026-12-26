@@ -16,7 +16,9 @@ def reference(path):
     log = ModernLogger("evaluation", log_file=path)
     log.banner("GemBench", "Evaluation", "Offline")
     log.metadata([("Workers", "2"), ("Model", "MiniLM")])
+    log.chapter("Evaluation")
     log.section("Evaluation pipeline")
+    log.subsection("Embeddings")
     with log.action("Encode", next_step="Score"):
         log.info("Ready")
     log.label("Miss", "A [red]")
@@ -141,6 +143,7 @@ def test(root, c, cpp):
         compare(normalized(pylog.read_bytes()), normalized(path.read_bytes()))
         log = ModernLogger.resume(path)
         assert log.name == "evaluation" and log.step_number == 1
+        assert log.heading_number == "1.1.1" and log.current_subsection == "Embeddings"
         progress, task = log.resume_progress()
         with progress:
             assert progress.tasks[task].completed == 3

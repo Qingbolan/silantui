@@ -573,3 +573,60 @@ fn scoped_step_previews_only_when_space_allows_and_releases_the_region() -> Resu
     assert_eq!(log.step_number(), 0);
     Ok(())
 }
+
+#[test]
+fn numbered_headings_fit_and_follow_the_step_margin() -> Result<()> {
+    for width in 1..=100 {
+        for color in [true, false] {
+            let mut log = ModernLogger::new(vec![], Level::Info);
+            log.width = width;
+            log.color = color;
+            log.chapter("Learn")?;
+            log.section("Charts")?;
+            log.subsection("检索 · Retrieval")?;
+            log.step("Read")?;
+            let output = String::from_utf8(log.into_inner())?;
+            assert!(
+                output.lines().all(|line| cells(line) <= width),
+                "{width}: {output}"
+            );
+            if width >= 30 {
+                let text = plain(&output);
+                let rows: Vec<_> = text.lines().collect();
+                let margin = rows[5].len() - rows[5].trim_start().len();
+                assert_eq!((rows[1], rows[4]), ("", ""));
+                assert!(rows[0][margin..].starts_with(if color {
+                    " 1  Learn"
+                } else {
+                    "1  Learn"
+                }));
+                assert!(rows[2][margin..].starts_with("1.1  Charts"));
+                assert_eq!(&rows[3][margin..], "1.1.1  检索 · Retrieval");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn restore_flat_checkpoint_and_reject_missing_numbered_parents() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("old.log");
+    let file = LogFile::new(&path, 0, 0)?;
+    let mut state = json!({"version":1,"name":"run","section":"Read","step":2,"task":null});
+    fs::write(file.state_path(), serde_json::to_vec(&state)?)?;
+    let mut log = ModernLogger::new(vec![], Level::Info);
+    log.restore(LogFile::resume(&path, 0, 0)?);
+    assert_eq!((log.current_section(), log.step_number()), ("Read", 2));
+    assert!(log.heading_number().is_empty());
+    log.step("Resume")?;
+    assert_eq!(log.step_number(), 3);
+    log.chapter("Learn")?;
+    assert_eq!(log.heading_number(), "1");
+    for indices in [[0, 1, 0], [1, 0, 2], [1, usize::MAX, 0]] {
+        state["indices"] = json!(indices);
+        fs::write(file.state_path(), serde_json::to_vec(&state)?)?;
+        assert!(LogFile::resume(&path, 0, 0).is_err());
+    }
+    Ok(())
+}

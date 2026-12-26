@@ -23,7 +23,13 @@ int main(int argc, char **argv) {
   OK(silantui_banner(log, "GemBench", "Evaluation", "Offline", NULL));
   silantui_field fields[] = {{"Workers", "2"}, {"Model", "MiniLM"}};
   OK(silantui_metadata(log, fields, 2));
+  OK(silantui_chapter(log, "Evaluation"));
+  CHECK(silantui_subsection(log, "Missing parent") < 0);
   OK(silantui_section(log, "Evaluation pipeline"));
+  OK(silantui_subsection(log, "Embeddings"));
+  CHECK(strcmp(silantui_current_chapter(log), "Evaluation") == 0);
+  CHECK(strcmp(silantui_current_subsection(log), "Embeddings") == 0);
+  CHECK(strcmp(silantui_heading_number(log), "1.1.1") == 0);
   CHECK(silantui_end_step(log, 1) < 0);
   OK(silantui_begin_step(log, "Encode", "Score"));
   CHECK(silantui_begin_step(log, "Nested", NULL) < 0);

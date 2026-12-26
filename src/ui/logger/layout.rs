@@ -1,4 +1,5 @@
 //! Shared column geometry for records, progress, headings and result tables.
+use super::outline::Heading;
 use super::{EDGE, MUTED, PanelStyle, Surface, cells, clip};
 
 #[derive(Clone, Copy)]
@@ -59,16 +60,38 @@ impl LogLayout {
         self.block(&row)
     }
 
-    pub(super) fn section(self, title: &str, graphics: super::SectionGraphics) -> String {
+    /// Top-level headings share the tab. Inner headings keep their numbers
+    /// on the outer margin, with no tab padding or duplicated graphics.
+    pub(super) fn outline_heading(
+        self,
+        level: Heading,
+        number: &str,
+        title: &str,
+        graphics: super::SectionGraphics,
+    ) -> String {
         let s = self.inner;
-        let text = s.markup(title);
-        let offset = 1 + cells(&text);
+        match level {
+            Heading::Chapter => self.tab(&format!("{number}  {title}"), graphics),
+            Heading::Section if number.is_empty() => self.tab(title, graphics),
+            Heading::Section => {
+                self.heading_text(&format!("{}  {title}", s.paint(number, "green")))
+            }
+            Heading::Subsection => {
+                let row = format!("{}  {title}", s.paint(number, MUTED));
+                self.block(&clip(&row, s.width))
+            }
+        }
+    }
+
+    fn tab(self, text: &str, graphics: super::SectionGraphics) -> String {
+        let s = self.inner;
+        let offset = 1 + cells(text);
         let tab_cols = offset + 2;
         if !s.color || tab_cols > s.width || text.contains('\n') {
-            return self.heading(title);
+            return self.heading_text(text);
         }
         if graphics == super::SectionGraphics::Kitty && s.width <= 512 {
-            let title = s.paint(&text, "bold #b5f1e2");
+            let title = s.paint(text, "bold #b5f1e2");
             let plate = super::section::backplate(s.width, tab_cols);
             return self.block(&format!(" {title}\x1b[{offset}D{plate}\x1b[{offset}C"));
         }

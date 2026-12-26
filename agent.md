@@ -6,17 +6,17 @@ SilanTUI is a Rust terminal toolkit. Python applications import `ModernLogger` f
 
 ## How do I link C or C++?
 
-Download a [platform SDK](README.md#native-sdk) and use `find_package(SilanTUI 1.3 CONFIG REQUIRED)`. Link `SilanTUI::static` or `SilanTUI::silantui`. See [the API mapping](docs/NATIVE.md) and the [C](native/tests/job.c) and [C++](native/tests/job.cpp) consumers. Both use the Rust logger directly.
+Download a [platform SDK](README.md#native-sdk) and use `find_package(SilanTUI 1.4 CONFIG REQUIRED)`. Link `SilanTUI::static` or `SilanTUI::silantui`. See [the API mapping](docs/NATIVE.md) and the [C](native/tests/job.c) and [C++](native/tests/job.cpp) consumers. Both use the Rust logger directly.
 
 ## How do I add logging to another repository?
 
-Install the [1.3.0 wheel from PyPI](https://pypi.org/project/silantui/1.3.0/) in the application's environment.
+Install the [1.4.0 wheel from PyPI](https://pypi.org/project/silantui/1.4.0/) in the application's environment.
 
 ```sh
-python -m pip install --only-binary=:all: silantui==1.3.0
+python -m pip install --only-binary=:all: silantui==1.4.0
 ```
 
-Pin the application lockfile to `silantui==1.3.0` or use `silantui>=1.3,<2` as a library requirement. Verify the selected interpreter with `python -c "import silantui; print(silantui.__version__, silantui.__file__)"`. A matching wheel needs neither Rust nor Tide on the consumer machine.
+Pin the application lockfile to `silantui==1.4.0` or use `silantui>=1.4,<2` as a library requirement. Verify the selected interpreter with `python -c "import silantui; print(silantui.__version__, silantui.__file__)"`. A matching wheel needs neither Rust nor Tide on the consumer machine.
 
 ## How do I extend ModernLogger?
 
@@ -39,6 +39,7 @@ Use a domain method for repeated actions. A custom constructor can accept its ow
 | Purpose | API | Effect |
 | --- | --- | --- |
 | Run identity | `ModernLogger(name)`, `banner(...)` | Identify the job and optionally display context |
+| Number a long run (1.4+) | `chapter(title)`, `section(title)`, `subsection(title)` | Read `heading_number` for the current path, e.g. `1.1.1` |
 | Group related actions | `section(title)` | Set `current_section` and reset `step_number` to zero |
 | Track a step | `with log.action(title, next_step=preview)` | Mark normal exit or failure in place. The optional preview leaves numbering unchanged. |
 | Mark an action | `step(message)` | Increment this logger's counter and print the numbered action |

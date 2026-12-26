@@ -4,12 +4,16 @@
 
 ## Choose an operation
 
+Use SDK 1.4 or later for [numbered headings](LOGGER.md#numbered-headings). Call `chapter`, `section` and `subsection` with plain titles. Read the dotted path with `log.heading_number()` in C++ or `silantui_heading_number(log)` in C.
+
 [Scoped actions](LOGGER.md#live-steps) require the 1.3 SDK or later. In C, pass a nullable next title and end the action with 1 for success or 0 for failure after closing its views. In C++, supply a callable. The wrapper marks exceptions as failures and rethrows them.
 
 | Python | C++17 | C |
 | --- | --- | --- |
 | `ModernLogger(name)` | `ModernLogger log(name)` | `silantui_defaults`, `silantui_logger_new` |
-| `banner`, `metadata`, `section`, `step` | Same method names | `silantui_banner`, `silantui_metadata`, `silantui_section`, `silantui_step` |
+| `banner`, `metadata`, `step` | Same method names | `silantui_banner`, `silantui_metadata`, `silantui_step` |
+| [`chapter`, `section`, `subsection`](LOGGER.md#numbered-headings) | Same method names | `silantui_chapter`, `silantui_section`, `silantui_subsection` |
+| `heading_number`, `current_chapter`, `current_section`, `current_subsection` | Call each as a method | Prefix each name with `silantui_` |
 | `with log.action(title, next_step=next_title)` | `log.action(title, work, next_title)` | `silantui_begin_step`, `silantui_end_step` |
 | `info`, `debug`, `warning`, `error`, `critical`, `exception` | Same method names | Prefix each name with `silantui_` |
 | `stage`, `highlight`, `success`, `gradient_text`, `info_panel`, `error_box`, `file_saved`, `print` | Same method names | Prefix each name with `silantui_` |
@@ -39,7 +43,7 @@ Use one active progress display, experiment or stream per logger. Show parallel 
 
 ## Live experiments
 
-Use the [1.3.0 SDK](../README.md#native-sdk) or later. Both examples take an existing logger and receive events directly from the running job. See [display rules and controls](LOGGER.md#live-experiments).
+Use the [1.4.0 SDK](../README.md#native-sdk) or later. Both examples take an existing logger and receive events directly from the running job. See [display rules and controls](LOGGER.md#live-experiments).
 
 ```cpp
 #include <silantui/silantui.hpp>

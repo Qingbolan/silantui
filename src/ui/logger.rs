@@ -10,6 +10,7 @@ mod experiment;
 mod file;
 mod groups;
 mod layout;
+mod outline;
 mod progress;
 mod region;
 mod section;
@@ -62,9 +63,8 @@ pub enum Level {
 pub struct ModernLogger<W: Write> {
     output: W,
     follow_terminal: bool,
-    step_number: usize,
+    outline: outline::Outline,
     in_step: bool,
-    section_title: String,
     pub level: Level,
     pub color: bool,
     pub section_graphics: SectionGraphics,
@@ -77,9 +77,8 @@ impl<W: Write> ModernLogger<W> {
         Self {
             output,
             follow_terminal: false,
-            step_number: 0,
+            outline: Default::default(),
             in_step: false,
-            section_title: String::new(),
             level,
             color: false,
             section_graphics: SectionGraphics::Text,
@@ -98,23 +97,16 @@ impl<W: Write> ModernLogger<W> {
         writeln!(self.output, "{text}")
     }
     pub fn restore(&mut self, file: LogFile) {
-        let (name, section, step) = file.context();
+        let (name, outline) = file.context();
         if !name.is_empty() {
             self.name = name;
         }
-        self.section_title = section;
-        self.step_number = step;
+        self.outline = outline;
         self.file = Some(Arc::new(file));
-    }
-    pub fn current_section(&self) -> &str {
-        &self.section_title
-    }
-    pub fn step_number(&self) -> usize {
-        self.step_number
     }
     fn save_outline(&self) -> io::Result<()> {
         if let Some(file) = &self.file {
-            file.outline(&self.name, &self.section_title, self.step_number)?;
+            file.outline(&self.name, &self.outline)?;
         }
         Ok(())
     }
@@ -190,25 +182,6 @@ impl<W: Write> ModernLogger<W> {
         let s = layout.inner;
         self.print(&layout.block(&s.wrap(&format!("{} {}", s.paint("✓", ACCENT), s.markup(text)))))
     }
-    pub fn section(&mut self, text: &str) -> io::Result<()> {
-        if self.in_step {
-            return Err(io::Error::other(
-                "Finish the running step before changing section",
-            ));
-        }
-        let s = self.surface();
-        if let Some(file) = &self.file {
-            file.transcript(&format!("{}\n", s.markup(text)))?;
-        }
-        writeln!(
-            self.output,
-            "{}",
-            LogLayout::new(s).section(text, self.section_graphics)
-        )?;
-        self.section_title = text.into();
-        self.step_number = 0;
-        self.save_outline()
-    }
     /// Number steps independently within each section.
     pub fn step(&mut self, text: &str) -> io::Result<()> {
         let number = self.reserve_step(text)?;
@@ -226,19 +199,20 @@ impl<W: Write> ModernLogger<W> {
             return Err(io::Error::other("Finish the running step first"));
         }
         let number = self
-            .step_number
+            .outline
+            .step
             .checked_add(1)
             .ok_or_else(|| io::Error::other("Step counter overflow"))?;
         // Keep the section tab and each action distinct, including after a
         // completed live view. Visual spacing stays out of the transcript.
-        if number > 1 || !self.section_title.is_empty() {
+        if number > 1 || self.outline.has_heading() {
             writeln!(self.output)?;
         }
         if let Some(file) = &self.file {
             let line = LogLayout::new(self.surface()).step(number, text);
             file.transcript(&format!("{line}\n"))?;
         }
-        self.step_number = number;
+        self.outline.step = number;
         self.save_outline()?;
         Ok(number)
     }

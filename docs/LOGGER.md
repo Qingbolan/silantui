@@ -4,11 +4,37 @@ Rust renders the banner, panels, tables, progress, XML streams and log records. 
 
 Import Console, Progress, Table and Text from silantui.terminal. These are native objects. Code that directly accessed Rich internals needs to use the native types. Normal progress writes a single summary to pipes. Temporary progress leaves no output.
 
-A section groups related actions. Calling `section("Evaluation")` resets the counter. The next `step("Encode responses")` prints a numbered marker after a blank line. Steps share the left edge of the section tab, progress bars and result tables. Wrapped step descriptions align with the first word of the action. Use progress to count responses within that action. The optional `stage(message)` emphasizes an event and leaves the counter unchanged. See [the logger guide](../agent.md) for subclassing, parallel work and recovery.
+A section groups related actions. Calling `section("Evaluation")` resets the counter. The next `step("Encode responses")` prints a numbered marker after a blank line. Steps share the left edge of the top-level tab, progress bars and result tables. Wrapped step descriptions align with the first word of the action. Use progress to count responses within that action. The optional `stage(message)` emphasizes an event and leaves the counter unchanged. See [the logger guide](../agent.md) for subclassing, parallel work and recovery.
 
 In [Ghostty](https://ghostty.org/docs/features) and [Kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol/), Rust draws a rounded tab behind the selectable title. Its sloped edge curves into a thin line along the bottom of the row. Other color terminals, tmux, screen and active progress regions use a single-line color band. Narrow terminals and plain output use a text heading. Set `SILANTUI_GRAPHICS=off` to disable graphics or `SILANTUI_GRAPHICS=kitty` to opt into the Kitty graphics protocol on a compatible terminal.
 
 Run `python examples/bench_logger.py` to measure four groups and 10,000 updates with an in-memory sink. Python live progress renders at 10 Hz with an immediate final frame. Use `progress.refresh()` for an explicit redraw. Resizing changes the active region, including the group breakdown and activity tail. Previously printed scrollback stays in terminal history.
+
+## Numbered headings
+
+Available since SilanTUI 1.4.0. Pass titles without numbers. A logger starts with unnumbered sections until its first `chapter()` call.
+
+The top level uses a one-row tab with a rounded left edge and a sloped right edge. In a numbered run, only chapters use the tab. A section gets a bold title and a thin rule. A subsection has a muted number and a regular title. Both align with the tab's outer edge and the step markers. The first subsection sits directly below its section. A blank line separates each new section and each action from the preceding block.
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger("evaluation", persist=False)
+log.chapter("Learn")              # 1
+log.section("Published charts")   # 1.1
+log.subsection("Source")          # 1.1.1
+log.step("Inspect the schema")    # 01
+log.subsection("Entities")        # 1.1.2
+log.step("Match countries")       # 01
+log.section("Replay")             # 1.2
+log.chapter("Verify")             # 2
+log.section("Checks")             # 2.1
+assert log.heading_number == "2.1"
+```
+
+Each heading resets its descendants and the local step counter. A subsection requires both a chapter and a section. Finish a running `action()` before changing headings. A stage, progress update or next-step preview never advances heading numbers.
+
+Use `heading_number` for the dotted path and `current_chapter`, `current_section` and `current_subsection` for the original titles. An inactive level returns an empty string. The transcript includes the numbers, and `ModernLogger.resume(path)` restores the current path and step. Older checkpoints resume with unnumbered sections.
 
 ## Live steps
 
