@@ -4,13 +4,35 @@ Rust renders the banner, panels, tables, progress, XML streams and log records. 
 
 Import Console, Progress, Table and Text from silantui.terminal. These are native objects. Code that directly accessed Rich internals needs to use the native types. Normal progress writes a single summary to pipes. Temporary progress leaves no output.
 
-A section groups related actions. Calling `section("Evaluation")` resets the counter and the next `step("Encode responses")` prints Step 01 directly below it. Use progress to count responses within that action. The optional `stage(message)` emphasizes an event and leaves the counter unchanged. See [the logger guide](../agent.md) for subclassing, parallel work and recovery.
+A section groups related actions. Calling `section("Evaluation")` resets the counter. The next `step("Encode responses")` prints a numbered marker after a blank line. Steps share the left edge of the section tab, progress bars and result tables. Wrapped step descriptions align with the first word of the action. Use progress to count responses within that action. The optional `stage(message)` emphasizes an event and leaves the counter unchanged. See [the logger guide](../agent.md) for subclassing, parallel work and recovery.
 
 In [Ghostty](https://ghostty.org/docs/features) and [Kitty](https://sw.kovidgoyal.net/kitty/graphics-protocol/), Rust draws a rounded tab behind the selectable title. Its sloped edge curves into a thin line along the bottom of the row. Other color terminals, tmux, screen and active progress regions use a single-line color band. Narrow terminals and plain output use a text heading. Set `SILANTUI_GRAPHICS=off` to disable graphics or `SILANTUI_GRAPHICS=kitty` to opt into the Kitty graphics protocol on a compatible terminal.
 
 Run `python examples/bench_logger.py` to measure four groups and 10,000 updates with an in-memory sink. Python live progress renders at 10 Hz with an immediate final frame. Use `progress.refresh()` for an explicit redraw. Resizing changes the active region, including the group breakdown and activity tail. Previously printed scrollback stays in terminal history.
 
+## Live steps
+
+Use `action` in SilanTUI 1.3 or later when the work has a clear lifetime. The existing `step(message)` remains a one-shot marker. Both share the same counter.
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger("training", persist=False)
+log.section("Published charts")
+charts = ["A", "B"]
+with log.action("Read charts", next_step="Check results"):
+    with log.progress_bar(len(charts), "Charts") as (progress, task):
+        for chart in charts:
+            progress.advance(task)
+with log.action("Check results"):
+    log.metrics({"Charts": len(charts)})
+```
+
+The terminal shows `❯ 01` while the action runs and a muted `○ 02` for a known next action when space permits. The preview never increments the counter. Normal exit leaves `✓ 01`. An exception or keyboard interrupt leaves `× 01` and propagates. A check means the action returned normally, regardless of the scores it reported. Keep one action open per console and close its progress or experiment before exiting it. Redirected output retains plain numbered headings and reports failures. Saved logs record both the heading and outcome without cursor movement or preview rows.
+
 ## Live experiments
+
+Live views leave a blank line below the title and above a separate detail table when space permits. Short terminals reclaim those lines for results and paging.
 
 Live experiments require SilanTUI 1.2 or later. Call them inside the experiment as results arrive. A terminal shows the stage and elapsed time during long operations. Redirected output gets one final view when the context exits.
 

@@ -74,6 +74,9 @@ int32_t silantui_success(silantui_logger *, const char *message);
 int32_t silantui_stage(silantui_logger *, const char *message);
 int32_t silantui_section(silantui_logger *, const char *message);
 int32_t silantui_step(silantui_logger *, const char *message);
+/* next may be NULL. Close nested views before ending the step. */
+int32_t silantui_begin_step(silantui_logger *, const char *message, const char *next);
+int32_t silantui_end_step(silantui_logger *, int32_t success);
 int32_t silantui_error_box(silantui_logger *, const char *message);
 int32_t silantui_gradient_text(silantui_logger *, const char *message);
 

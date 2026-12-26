@@ -51,8 +51,7 @@ int main(int argc, char **argv) {
   log.banner("GemBench", "Evaluation", "Offline");
   log.metadata({{"Workers", "2"}, {"Model", "MiniLM"}});
   log.section("Evaluation pipeline");
-  log.step("Encode");
-  log.info("Ready");
+  log.action("Encode", [&] { log.info("Ready"); }, "Score");
   log.label("Miss", "A [red]");
   log.metrics({{"Stage", "Learning", "info"}, {"Charts", "10", nullptr}});
   {

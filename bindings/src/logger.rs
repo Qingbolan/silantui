@@ -167,6 +167,82 @@ impl Logger {
         })
     }
 }
+#[pyclass]
+struct Action {
+    logger: Py<Logger>,
+    console: Option<Py<Console>>,
+    title: String,
+    next: Option<String>,
+}
+
+#[pymethods]
+impl Action {
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        visit.call(&self.logger)?;
+        visit.call(&self.console)
+    }
+    fn __enter__(&mut self, py: Python<'_>) -> PyResult<()> {
+        let logger = self.logger.bind(py);
+        let target = Logger::console(logger)?;
+        let console = target.borrow();
+        console.check_experiment()?;
+        let surface = console.surface(py)?;
+        let live = console.is_terminal(py)?;
+        let height = console.height();
+        let frame = {
+            let owner = logger.borrow();
+            let mut log = owner.core()?;
+            log.width = surface.width;
+            log.color = surface.color;
+            let mut region = console.region.lock().map_err(err)?;
+            let result =
+                log.begin_step(&mut region, &self.title, self.next.as_deref(), live, height);
+            let frame = log.take_output();
+            result?;
+            frame
+        };
+        self.console = Some(target.clone().unbind());
+        if let Err(error) = console.write(py, std::str::from_utf8(&frame).map_err(err)?) {
+            let _ = self.close(py, false);
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn __exit__(
+        &mut self,
+        py: Python<'_>,
+        ty: &Bound<'_, PyAny>,
+        _value: &Bound<'_, PyAny>,
+        _tb: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let result = self.close(py, ty.is_none());
+        if ty.is_none() { result } else { Ok(()) }
+    }
+}
+impl Action {
+    fn close(&mut self, py: Python<'_>, success: bool) -> PyResult<()> {
+        let target = self
+            .console
+            .as_ref()
+            .ok_or_else(|| err("Step has not started"))?;
+        let console = target.borrow(py);
+        let frame = {
+            let owner = self.logger.borrow(py);
+            let mut log = owner.core()?;
+            let mut region = console.region.lock().map_err(err)?;
+            let result = log.end_step(&mut region, success);
+            let frame = log.take_output();
+            result?;
+            frame
+        };
+        let result = console.write(py, std::str::from_utf8(&frame).map_err(err)?);
+        drop(console);
+        self.console = None;
+        result
+    }
+}
+
 #[pymethods]
 impl Logger {
     // The Python subclass owns the console. This keeps both the instance's
@@ -401,6 +477,16 @@ impl Logger {
             l.section_graphics = graphics;
             l.section(message)
         })
+    }
+    /// Run one action and mark its outcome on context exit.
+    #[pyo3(signature=(message, *, next_step=None))]
+    fn action(slf: &Bound<'_, Self>, message: String, next_step: Option<String>) -> Action {
+        Action {
+            logger: slf.clone().unbind(),
+            console: None,
+            title: message,
+            next: next_step,
+        }
     }
     fn step(slf: &Bound<'_, Self>, message: &str) -> PyResult<()> {
         Self::render(slf, |l| l.step(message))

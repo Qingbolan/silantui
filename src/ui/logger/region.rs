@@ -1,10 +1,11 @@
 //! One live region per terminal. Single-line progress scrolls new records above
 //! the bar. Grouped progress keeps a bounded activity tail below the counters.
-use super::{LogLayout, ProgressState, Surface};
+use super::{LogLayout, ProgressState, StepStatus, Surface, step::RunningStep};
 use std::collections::VecDeque;
 
 #[derive(Default)]
 pub struct LiveRegion {
+    pub(super) step: Option<RunningStep>,
     frame: String,
     activity: VecDeque<String>,
     capacity: usize,
@@ -13,6 +14,7 @@ pub struct LiveRegion {
 impl LiveRegion {
     /// Share live geometry, the activity tail and final erase across bindings.
     pub fn progress(&mut self, state: &ProgressState, s: Surface, height: usize) -> String {
+        let height = self.view_height(s, height);
         let mut frame = state.render_in(s, height);
         let remaining = height.saturating_sub(frame.lines().count() + 2);
         let tail = if state.groups.is_some() && remaining >= 2 && frame.contains('\n') {
@@ -32,7 +34,49 @@ impl LiveRegion {
         }
     }
     pub fn is_active(&self) -> bool {
-        !self.frame.is_empty()
+        self.step
+            .as_ref()
+            .map_or(!self.frame.is_empty(), |step| step.viewing)
+    }
+    pub(super) fn view_height(&mut self, s: Surface, height: usize) -> usize {
+        let Some(step) = self.step.as_mut().filter(|step| step.live) else {
+            return height;
+        };
+        step.surface = s;
+        step.height = height.max(1);
+        let header = LogLayout::new(s).step_line(step.number, &step.title, StepStatus::Running);
+        height
+            .saturating_sub(header.lines().count() + step.body.lines().count())
+            .max(1)
+    }
+    // Keep the header in the same diff as the live body. Long completed
+    // views scroll into history rather than growing a per-action transcript.
+    fn draw_step(&mut self, view: &str, capacity: usize) -> String {
+        let step = self.step.as_mut().unwrap();
+        let mut history = String::new();
+        if !step.body.is_empty()
+            && step.body.lines().count() + view.lines().count() + 1 > step.height
+        {
+            history = std::mem::take(&mut step.body);
+            history.push('\n');
+        }
+        let mut frame = step.compose(StepStatus::Running, view, capacity);
+        if frame.lines().count() > step.height {
+            frame = frame
+                .lines()
+                .take(step.height)
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
+        let size = (step.surface.width, step.height);
+        let changed = self.size.replace(size) != Some(size);
+        if !history.is_empty() {
+            let mut out = self.erase();
+            self.frame.clear();
+            out += &history;
+            return out + &self.redraw(frame, capacity, true);
+        }
+        self.redraw(frame, capacity, changed)
     }
     fn erase(&self) -> String {
         let mut n = self.frame.matches('\n').count() + self.activity.len();
@@ -63,6 +107,10 @@ impl LiveRegion {
         self.refresh(frame, 0)
     }
     pub fn refresh(&mut self, frame: String, capacity: usize) -> String {
+        if let Some(step) = self.step.as_mut().filter(|step| step.live) {
+            step.viewing = !frame.is_empty();
+            return self.draw_step(&frame, capacity);
+        }
         self.redraw(frame, capacity, false)
     }
     pub fn resize(
@@ -72,6 +120,10 @@ impl LiveRegion {
         frame: String,
         capacity: usize,
     ) -> String {
+        if let Some(step) = self.step.as_mut().filter(|step| step.live) {
+            step.viewing = true;
+            return self.draw_step(&frame, capacity);
+        }
         let changed = self.size.replace((width, height)) != Some((width, height));
         self.redraw(frame, capacity, changed)
     }
@@ -130,6 +182,20 @@ impl LiveRegion {
         }
     }
     pub fn finish(&mut self, frame: String) -> String {
+        if let Some(step) = self.step.as_mut().filter(|step| step.live) {
+            step.viewing = false;
+            step.append(&frame);
+            if !self.activity.is_empty() {
+                let clear = self.erase();
+                self.frame.clear();
+                let step = self.step.as_mut().unwrap();
+                for line in self.activity.drain(..) {
+                    step.append(&line);
+                }
+                return clear + &self.draw_step("", 0);
+            }
+            return self.draw_step("", 0);
+        }
         let mut out = self.erase();
         if !frame.is_empty() {
             out += &frame;
@@ -144,6 +210,10 @@ impl LiveRegion {
     pub fn insert(&mut self, record: &str) -> String {
         if self.frame.is_empty() {
             return record.into();
+        }
+        if let Some(step) = self.step.as_mut().filter(|step| step.live && !step.viewing) {
+            step.append(record.strip_suffix('\n').unwrap_or(record));
+            return self.draw_step("", 0);
         }
         if self.capacity >= self.activity.len() + record.lines().count() {
             let mut out = String::new();

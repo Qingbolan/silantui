@@ -17,8 +17,8 @@ def reference(path):
     log.banner("GemBench", "Evaluation", "Offline")
     log.metadata([("Workers", "2"), ("Model", "MiniLM")])
     log.section("Evaluation pipeline")
-    log.step("Encode")
-    log.info("Ready")
+    with log.action("Encode", next_step="Score"):
+        log.info("Ready")
     log.label("Miss", "A [red]")
     fields = [("Stage", "Learning", "info"), ("Charts", "10")]
     log.metrics(fields)

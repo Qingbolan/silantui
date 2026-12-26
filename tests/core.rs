@@ -261,8 +261,14 @@ fn log_layout_is_compact_and_bounded() -> Result<()> {
             let top = lines.iter().position(|line| line.contains('╭')).unwrap();
             assert_eq!(
                 lines.iter().filter(|line| line.trim().is_empty()).count(),
-                usize::from(width == 80)
+                1 + usize::from(width == 80)
             );
+            let metrics = lines
+                .iter()
+                .position(|line| line.contains("Metrics"))
+                .unwrap();
+            assert_eq!(lines[metrics + 1], "");
+            assert!(lines[metrics + 2].trim_start().starts_with("Task"));
             assert_eq!(lines[top - 1].is_empty(), width == 80);
             let body = lines[top + 1];
             let metadata = lines
@@ -438,6 +444,49 @@ fn section_tab_fits_unicode_and_compacts_without_color() -> Result<()> {
 }
 
 #[test]
+fn steps_and_experiment_blocks_share_a_left_edge() -> Result<()> {
+    for (width, margin) in [(31, 0), (32, 1), (71, 1), (72, 2), (112, 2)] {
+        for color in [false, true] {
+            let mut log = ModernLogger::new(Vec::new(), Level::Info);
+            log.width = width;
+            log.color = color;
+            log.section("Evidence")?;
+            log.step("Inspect\nSQLite")?;
+            log.metrics(&[Metric::new("Charts", "10", "")])?;
+            log.step("Compare")?;
+            let output = String::from_utf8(log.into_inner())?;
+            let text = plain(&output);
+            let rows: Vec<_> = text.lines().collect();
+            assert_eq!(rows[1], "");
+            assert_eq!(rows[5], "");
+            assert_eq!(
+                cells(rows[2].split_once("Inspect").unwrap().0),
+                cells(rows[3].split_once("SQLite").unwrap().0)
+            );
+            for row in [rows[2], rows[4], rows[6]] {
+                assert_eq!(row.len() - row.trim_start().len(), margin, "{row:?}");
+            }
+            let mut view = ExperimentView::new("Evidence", None);
+            view.metrics(vec![Metric::new("Charts", "10", "")])?;
+            view.round("R0", 1, 2, vec![])?;
+            view.details("Cells", vec!["Status".into()], vec![vec!["Miss".into()]], 1)?;
+            let s = Surface { width, color };
+            let full = view.render(s, 9, true);
+            let text = plain(&full);
+            let rows: Vec<_> = text.lines().collect();
+            assert_eq!(rows.len(), 9);
+            assert_eq!((rows[1], rows[5]), ("", ""));
+            for line in rows.iter().filter(|row| !row.is_empty()) {
+                assert_eq!(line.len() - line.trim_start().len(), margin, "{line:?}");
+            }
+            let short = view.render(s, 7, true);
+            assert_eq!(full.replace("\n\n", "\n"), short);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn experiment_counts_and_detail_bounds() -> Result<()> {
     let mut view = ExperimentView::new("Round [red]", None);
     view.metrics(vec![Metric::new("Stage", "输入", "info")])?;
@@ -490,5 +539,37 @@ fn experiment_invalid_update_keeps_previous_view() -> Result<()> {
     );
     assert!(view.style("Miss", "invalid").is_err());
     assert_eq!(original, view.render(s, 16, false));
+    Ok(())
+}
+
+#[test]
+fn scoped_step_previews_only_when_space_allows_and_releases_the_region() -> Result<()> {
+    let mut log = ModernLogger::new(Vec::new(), Level::Info);
+    log.color = true;
+    log.width = 42;
+    let mut region = LiveRegion::default();
+    log.begin_step(&mut region, "Read", Some("Unstarted"), true, 2)?;
+    let start = String::from_utf8(log.take_output())?;
+    assert_eq!(plain(&start), " ❯ 01  Read");
+    assert!(log.section("Other").is_err());
+    assert!(log.step("Nested").is_err());
+    assert_eq!(log.step_number(), 1);
+    let mut task = ProgressState::new(10, "Charts", false);
+    task.start();
+    let progress = region.progress(&task, log.surface(), 2);
+    assert!(progress.contains("0/10") && !progress.contains("Unstarted"));
+    assert!(log.end_step(&mut region, true).is_err());
+    log.width = 92;
+    assert!(region.progress(&task, log.surface(), 9).contains("ETA"));
+    task.stop();
+    region.progress(&task, log.surface(), 9);
+    log.end_step(&mut region, false)?;
+    let failed = String::from_utf8(log.take_output())?;
+    assert!(plain(&failed).contains(" × 01  Read"));
+    assert!(failed.contains("0/10") && !failed.contains("Unstarted") && !failed.contains("ETA"));
+    assert!(!region.is_active());
+    assert!(log.end_step(&mut region, true).is_err());
+    log.section("Next")?;
+    assert_eq!(log.step_number(), 0);
     Ok(())
 }

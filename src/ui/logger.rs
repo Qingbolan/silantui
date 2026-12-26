@@ -13,6 +13,7 @@ mod layout;
 mod progress;
 mod region;
 mod section;
+mod step;
 mod stream;
 mod surface;
 mod table;
@@ -24,6 +25,7 @@ pub use layout::*;
 pub use progress::*;
 pub use region::*;
 pub use section::SectionGraphics;
+pub use step::*;
 pub use stream::*;
 pub use surface::*;
 pub use table::*;
@@ -61,6 +63,7 @@ pub struct ModernLogger<W: Write> {
     output: W,
     follow_terminal: bool,
     step_number: usize,
+    in_step: bool,
     section_title: String,
     pub level: Level,
     pub color: bool,
@@ -75,6 +78,7 @@ impl<W: Write> ModernLogger<W> {
             output,
             follow_terminal: false,
             step_number: 0,
+            in_step: false,
             section_title: String::new(),
             level,
             color: false,
@@ -187,6 +191,11 @@ impl<W: Write> ModernLogger<W> {
         self.print(&layout.block(&s.wrap(&format!("{} {}", s.paint("✓", ACCENT), s.markup(text)))))
     }
     pub fn section(&mut self, text: &str) -> io::Result<()> {
+        if self.in_step {
+            return Err(io::Error::other(
+                "Finish the running step before changing section",
+            ));
+        }
         let s = self.surface();
         if let Some(file) = &self.file {
             file.transcript(&format!("{}\n", s.markup(text)))?;
@@ -202,13 +211,36 @@ impl<W: Write> ModernLogger<W> {
     }
     /// Number steps independently within each section.
     pub fn step(&mut self, text: &str) -> io::Result<()> {
+        let number = self.reserve_step(text)?;
+        let s = self.surface();
+        let layout = LogLayout::new(s);
+        let line = if s.color {
+            layout.step_line(number, text, StepStatus::Running)
+        } else {
+            layout.step(number, text)
+        };
+        writeln!(self.output, "{line}")
+    }
+    fn reserve_step(&mut self, text: &str) -> io::Result<usize> {
+        if self.in_step {
+            return Err(io::Error::other("Finish the running step first"));
+        }
         let number = self
             .step_number
             .checked_add(1)
             .ok_or_else(|| io::Error::other("Step counter overflow"))?;
-        self.print(&LogLayout::new(self.surface()).step(number, text))?;
+        // Keep the section tab and each action distinct, including after a
+        // completed live view. Visual spacing stays out of the transcript.
+        if number > 1 || !self.section_title.is_empty() {
+            writeln!(self.output)?;
+        }
+        if let Some(file) = &self.file {
+            let line = LogLayout::new(self.surface()).step(number, text);
+            file.transcript(&format!("{line}\n"))?;
+        }
         self.step_number = number;
-        self.save_outline()
+        self.save_outline()?;
+        Ok(number)
     }
     pub fn stage(&mut self, text: &str) -> io::Result<()> {
         let layout = LogLayout::new(self.surface());

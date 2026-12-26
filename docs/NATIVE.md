@@ -4,10 +4,13 @@
 
 ## Choose an operation
 
+[Scoped actions](LOGGER.md#live-steps) require the 1.3 SDK or later. In C, pass a nullable next title and end the action with 1 for success or 0 for failure after closing its views. In C++, supply a callable. The wrapper marks exceptions as failures and rethrows them.
+
 | Python | C++17 | C |
 | --- | --- | --- |
 | `ModernLogger(name)` | `ModernLogger log(name)` | `silantui_defaults`, `silantui_logger_new` |
 | `banner`, `metadata`, `section`, `step` | Same method names | `silantui_banner`, `silantui_metadata`, `silantui_section`, `silantui_step` |
+| `with log.action(title, next_step=next_title)` | `log.action(title, work, next_title)` | `silantui_begin_step`, `silantui_end_step` |
 | `info`, `debug`, `warning`, `error`, `critical`, `exception` | Same method names | Prefix each name with `silantui_` |
 | `stage`, `highlight`, `success`, `gradient_text`, `info_panel`, `error_box`, `file_saved`, `print` | Same method names | Prefix each name with `silantui_` |
 | `label`, `metrics` | Same method names | `silantui_label`, `silantui_metrics` |
@@ -36,7 +39,7 @@ Use one active progress display, experiment or stream per logger. Show parallel 
 
 ## Live experiments
 
-Use the [1.2.0 SDK](../README.md#native-sdk) or later. Both examples take an existing logger and receive events directly from the running job. See [display rules and controls](LOGGER.md#live-experiments).
+Use the [1.3.0 SDK](../README.md#native-sdk) or later. Both examples take an existing logger and receive events directly from the running job. See [display rules and controls](LOGGER.md#live-experiments).
 
 ```cpp
 #include <silantui/silantui.hpp>

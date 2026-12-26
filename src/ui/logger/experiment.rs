@@ -220,6 +220,20 @@ struct Details {
     page: usize,
 }
 impl Details {
+    fn visible_rows(&self, expanded: bool) -> usize {
+        if expanded {
+            self.rows.len()
+        } else {
+            self.preview.min(self.rows.len())
+        }
+    }
+
+    fn desired_height(&self, expanded: bool) -> usize {
+        let rows = self.visible_rows(expanded);
+        // A closed or empty table only needs the disclosure line.
+        if rows == 0 { 1 } else { 2 + rows }
+    }
+
     fn render(&self, s: Surface, limit: usize, view: &ExperimentView, keys: bool) -> Vec<String> {
         if limit == 0 {
             return vec![];
@@ -232,12 +246,7 @@ impl Details {
             return vec![layout.block(&clip(&title, width))];
         }
         let capacity = limit.saturating_sub(2);
-        let count = if view.expanded {
-            n
-        } else {
-            self.preview.min(n)
-        }
-        .min(capacity);
+        let count = self.visible_rows(view.expanded).min(capacity);
         let start = if view.expanded && count > 0 {
             (self.page % n.div_ceil(count)) * count
         } else {
@@ -475,7 +484,21 @@ impl ExperimentView {
             0
         };
         lines.extend(self.comparison.render(s, available - reserve));
+        // Allocate separators only from spare rows. Expanding a long table
+        // must preserve its page capacity, even on a very short terminal.
+        let details_height = self
+            .details
+            .as_ref()
+            .map_or(0, |d| d.desired_height(self.expanded));
+        let spare = height.saturating_sub(lines.len() + details_height);
+        let has_body = lines.len() > 1;
+        if spare > 0 && (has_body || self.details.is_some()) {
+            lines.insert(1, String::new());
+        }
         if let Some(details) = &self.details {
+            if spare > 1 && has_body {
+                lines.push(String::new());
+            }
             lines.extend(details.render(s, height.saturating_sub(lines.len()), self, keys));
         }
         lines.truncate(height);

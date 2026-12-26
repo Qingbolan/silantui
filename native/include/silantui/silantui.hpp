@@ -230,6 +230,18 @@ public:
   void section(const std::string &message) const {
     detail::check(silantui_section(get(), message.c_str()));
   }
+  template <class Work>
+  void action(const std::string &message, Work &&work,
+              const std::optional<std::string> &next = std::nullopt) const {
+    detail::check(silantui_begin_step(get(), message.c_str(), next ? next->c_str() : nullptr));
+    try {
+      std::forward<Work>(work)();
+    } catch (...) {
+      silantui_end_step(get(), 0);
+      throw;
+    }
+    detail::check(silantui_end_step(get(), 1));
+  }
   void step(const std::string &message) const {
     detail::check(silantui_step(get(), message.c_str()));
   }

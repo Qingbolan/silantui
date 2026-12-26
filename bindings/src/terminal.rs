@@ -258,7 +258,7 @@ pub struct Console {
     width: Option<usize>,
     height: Option<usize>,
     force_terminal: Option<bool>,
-    region: Mutex<LiveRegion>,
+    pub(crate) region: Mutex<LiveRegion>,
     experiment: AtomicBool,
 }
 impl Console {

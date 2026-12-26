@@ -586,13 +586,16 @@ def test_section_fill_and_step_alignment(tmp_path, monkeypatch):
     log.console = Console(file=output, width=94, force_terminal=True)
     log.section("Evaluation pipeline")
     log.step("Encode")
-    row, step = output.getvalue().splitlines()
+    row, gap, step = output.getvalue().splitlines()
+    assert gap == ""
     title, base = row.split("\x1b[20D")
     assert base.endswith("\x1b[20C")
     assert "48;2;" not in title and "c=90,r=1,z=-1,C=1,q=2" in base
     title, step = (re.sub(r"\x1b\[[0-9;]*m", "", line) for line in (title, step))
     assert title.strip() == "Evaluation pipeline"
-    assert title.index("Evaluation") == step.index("Step 01") == 3
+    # Step aligns to the tab's edge. Only the text inside the tab is padded.
+    assert step.index("❯ 01") == 2
+    assert title.index("Evaluation") == step.index("❯ 01") + 1
     chunks = re.findall(r"\x1b_G[^;]+;([^\x1b]+)\x1b\\", base)
     assert chunks and all(len(chunk) <= 4096 for chunk in chunks)
     pixels = zlib.decompress(base64.b64decode("".join(chunks)))
@@ -674,3 +677,55 @@ def test_public_exports_and_version():
     assert all(getattr(silantui, key) is not None for key in silantui.__all__)
     assert ConfigManager.DEFAULT_CONFIG["metadata"]["version"] == silantui.__version__
     assert silantui.ModernLogger is ModernLogger
+
+
+@pytest.mark.parametrize("width,margin", [(30, 0), (42, 1), (112, 2)])
+def test_action_owns_its_view_and_preserves_failures(width, margin, tmp_path):
+    import re
+
+    stream = io.StringIO()
+    path = tmp_path / "run.log"
+    log = ModernLogger(log_file=path)
+    log.console = Console(file=stream, width=width, height=14, force_terminal=True)
+    log.section("Evidence")
+    with log.action("Read", next_step="Compare"):
+        assert log.step_number == 1
+        with pytest.raises(OSError):
+            with log.action("Nested"):
+                pytest.fail("nested action started")
+        with log.experiment("Source") as view:
+            view.metrics({"Charts": 10})
+            live = re.sub(r"\x1b\[[0-9;]*m", "", stream.getvalue())
+            assert "\n\n" + " " * margin + "❯ 01  Read" in live
+            assert "\n\n" + " " * margin + "○ 02  Compare" in live
+            assert "✓ 01" not in live
+    assert "✓ 01" in stream.getvalue()
+    with pytest.raises(KeyboardInterrupt):
+        with log.action("Compare"):
+            with log.progress_bar(2, "Charts") as (progress, task):
+                progress.advance(task)
+                raise KeyboardInterrupt
+    with log.action("Recover"):
+        pass
+    output = stream.getvalue()
+    assert "× 02" in output and "✓ 02" not in output and "✓ 03" in output
+    assert log.step_number == 3
+    saved = path.read_text()
+    assert "Step 01 completed" in saved and "Step 02 failed" in saved
+    assert all(mark not in saved for mark in "❯○✓×\x1b")
+    assert saved.count("Compare") == 1
+
+
+def test_step_preview_never_advances_counter_or_appears_in_pipes():
+    stream = io.StringIO()
+    log = ModernLogger(persist=False)
+    log.console = Console(file=stream, force_terminal=False)
+    with pytest.raises(ValueError, match="invalid"):
+        with log.action("Read", next_step="Skip"):
+            raise ValueError("invalid")
+    with log.action("Retry"):
+        pass
+    assert "Skip" not in stream.getvalue()
+    assert "\x1b" not in stream.getvalue()
+    assert "Step 01 failed" in stream.getvalue()
+    assert "Step 02   Retry" in stream.getvalue()

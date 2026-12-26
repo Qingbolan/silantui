@@ -218,6 +218,19 @@ message!(silantui_success, success);
 message!(silantui_stage, stage);
 message!(silantui_section, section);
 message!(silantui_step, step);
+
+#[unsafe(no_mangle)]
+extern "C" fn silantui_begin_step(p: Logger, message: Str, next: Str) -> i32 {
+    call(|| {
+        Ok(get(p)?
+            .lock()?
+            .step(Some((text(message)?, optional(next)?)), false)?)
+    })
+}
+#[unsafe(no_mangle)]
+extern "C" fn silantui_end_step(p: Logger, success: i32) -> i32 {
+    call(|| Ok(get(p)?.lock()?.step(None, success != 0)?))
+}
 message!(silantui_error_box, error_box);
 message!(silantui_gradient_text, gradient_text);
 

@@ -72,6 +72,22 @@ impl Drop for Lease {
     }
 }
 impl Console {
+    pub fn step(&mut self, start: Option<(&str, Option<&str>)>, success: bool) -> io::Result<()> {
+        if self.active {
+            return Err(io::Error::other("Finish the active view first"));
+        }
+        let height = self.resize();
+        let result = match start {
+            Some((title, next)) => {
+                self.log
+                    .begin_step(&mut self.region, title, next, self.terminal, height)
+            }
+            None => self.log.end_step(&mut self.region, success),
+        };
+        let frame = self.log.take_output();
+        result?;
+        self.write(std::str::from_utf8(&frame).map_err(io::Error::other)?)
+    }
     fn resize(&mut self) -> usize {
         let (w, h) = crossterm::terminal::size().unwrap_or((80, 24));
         self.log.width = usize::from(w.max(1));

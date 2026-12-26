@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Live progress and readable logs for Python, Rust, C and C++.</strong><br>
-  Compare experiment rounds, inspect failures and follow parallel jobs in one terminal.
+  See what finished, what is running and what comes next.
 </p>
 
 <p align="center">
@@ -25,17 +25,16 @@
   <a href="docs/LOGGER.md">Logger reference</a>
 </p>
 
-![Four GEM-Bench workers processing 400 responses while warnings and completion events appear below the progress bars](assets/readme/live.gif)
+![Terminal replay showing a running comparison, six source tables, three rounds and a queued summary](assets/readme/actions.gif)
 
 <p align="center">
-  <sub>GEM-Bench · 400 saved responses · 4 workers · accelerated terminal replay</sub><br>
-  <a href="assets/readme/progress.png">Still image</a> ·
-  <a href="assets/gembench.mp4">Full recording</a> ·
-  <a href="assets/gembench.log">Plain log</a> ·
-  <a href="examples/gembench_replay.py">Source</a>
+  <sub>Release validation · 300 sample records · 6 tables · 3 rounds</sub><br>
+  <a href="examples/live_steps.py">Run the demo</a> ·
+  <a href="assets/readme/actions-expanded.png">Inspect a frame</a> ·
+  <a href="docs/LOGGER.md#live-steps">Step lifecycle</a>
 </p>
 
-SilanTUI keeps live counters and worker messages together. In the run above, one response was too short to score. The warning stays visible while the other workers finish. The final table accounts for all 399 eligible responses.
+After the second round, 14 records are missing. Expand the table to see where they went. Five invoices and nine payments still need a key. The last round resolves all 14 while the completed load step stays visible.
 
 - **Python** — Import a subclassable `ModernLogger`. PyO3 connects it to the Rust renderer. Wheels have zero Python runtime dependencies.
 - **C and C++** — Link a prebuilt native SDK with CMake. Share group counters, transcripts and checkpoints with Python.
@@ -46,10 +45,10 @@ SilanTUI keeps live counters and worker messages together. In the run above, one
 
 ### Python
 
-Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.2.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
+Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.3.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
 
 ```sh
-python -m pip install silantui==1.2.0
+python -m pip install silantui==1.3.0
 ```
 
 For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use the tagged crate](#rust).
@@ -60,20 +59,20 @@ For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use
 Pip can also select a wheel directly from the GitHub release.
 
 ```sh
-python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.2.0 silantui==1.2.0
+python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.3.0 silantui==1.3.0
 ```
 
 Download a compatible wheel from [Releases](https://github.com/Qingbolan/silantui/releases) or use the GitHub CLI to let pip select it locally.
 
 ```sh
-gh release download v1.2.0 -R Qingbolan/silantui -p '*.whl' -D wheels
-python -m pip install --no-index --find-links wheels silantui==1.2.0
+gh release download v1.3.0 -R Qingbolan/silantui -p '*.whl' -D wheels
+python -m pip install --no-index --find-links wheels silantui==1.3.0
 ```
 
 With Git and stable Rust installed, build the tagged source directly.
 
 ```sh
-python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.2.0"
+python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.3.0"
 ```
 
 </details>
@@ -85,20 +84,29 @@ from silantui import ModernLogger
 
 log = ModernLogger("dataset", persist=False)
 log.section("Validation")
-log.step("Read records")
-
 rows = ["Paris", "", "Singapore"]
-with log.progress_bar(len(rows), "Records") as (progress, task):
-    for number, row in enumerate(rows, start=1):
-        if not row.strip():
-            log.warning("Empty record at row %d", number)
-        progress.advance(task)
 
-log.step("Report results")
-log.info("%d records checked", len(rows))
+with log.action("Read records", next_step="Report results"):
+    with log.progress_bar(len(rows), "Records") as (progress, task):
+        for number, row in enumerate(rows, start=1):
+            if not row.strip():
+                log.warning("Empty record at row %d", number)
+            progress.advance(task)
+
+with log.action("Report results"):
+    log.metrics({"Checked": len(rows), "Empty": rows.count("")})
 ```
 
-A **section** groups related work. A **step** names one action and starts at 01 in each section. **Progress** counts items inside that action. Use `stage()` for emphasis and `info()` for events. Both leave the step counter unchanged.
+A **section** groups related work and restarts numbering at 01. An **action** owns a step while its block runs. A **progress bar** counts items within that step. Use `stage()` to announce a phase and `info()` for events. Neither changes the counter.
+
+| Marker | Meaning |
+| --- | --- |
+| `✓ 01` | The block returned normally. Check the metrics for data quality. |
+| `❯ 02` | Work is running. The bar or experiment below it updates in place. |
+| `○ 03` | A preview of the next action, shown when space permits. |
+| `× 02` | The block raised an exception or was interrupted. The exception propagates. |
+
+Use `log.step("Read records")` for a one-time marker. Use `with log.action(...)` for live status. Both share one counter. Redirected jobs keep plain numbered headings and omit previews.
 
 Try the [complete Python example](examples/benchmark.py) or [subclass the logger](examples/ci_check.py) to give a build its own reporting methods. The [GEM-Bench contract test](tests/test_bindings.py) covers all 19 original logger methods.
 
@@ -135,6 +143,18 @@ In a real loop, open the view before the first slow operation. Call `metrics` wh
 See the [Python guide](docs/LOGGER.md#live-experiments) and [C11 and C++17 examples](docs/NATIVE.md#live-experiments) for the shared Rust renderer.
 
 ## Parallel jobs
+
+![Four GEM-Bench workers processing 400 responses while warnings and completion events appear below the progress bars](assets/readme/live.gif)
+
+<p align="center">
+  <sub>GEM-Bench · 400 saved responses · 4 workers · accelerated terminal replay</sub><br>
+  <a href="assets/readme/progress.png">Still image</a> ·
+  <a href="assets/gembench.mp4">Full recording</a> ·
+  <a href="assets/gembench.log">Plain log</a> ·
+  <a href="examples/gembench_replay.py">Source</a>
+</p>
+
+SilanTUI keeps live counters and worker messages together. In this run, one response was too short to score. The warning stays visible while the other workers finish. The final table accounts for all 399 eligible responses.
 
 Use one group per worker, model or dataset. Your scheduler owns the work. Send one event per completed item to the group and the overall counter.
 
@@ -193,11 +213,11 @@ For disposable CI jobs use `persist=False`. An error message leaves the process 
 
 Use the same Rust renderer from C11 or C++17. The SDK includes both headers, a shared library, a static library and a relocatable CMake package. Applications using the SDK run without Python or a Rust toolchain.
 
-| Download 1.2.0 | x86-64 | Arm64 |
+| Download 1.3.0 | x86-64 | Arm64 |
 | --- | --- | --- |
-| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.2.0/silantui-native-1.2.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.2.0/silantui-native-1.2.0-linux-arm64.zip) |
-| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.2.0/silantui-native-1.2.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.2.0/silantui-native-1.2.0-macos-arm64.zip) |
-| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.2.0/silantui-native-1.2.0-windows-x86_64.zip) | — |
+| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.3.0/silantui-native-1.3.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.3.0/silantui-native-1.3.0-linux-arm64.zip) |
+| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.3.0/silantui-native-1.3.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.3.0/silantui-native-1.3.0-macos-arm64.zip) |
+| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.3.0/silantui-native-1.3.0-windows-x86_64.zip) | — |
 
 The Linux shared libraries require glibc 2.39 or newer. On older distributions, [build the SDK locally](docs/NATIVE.md#build-and-verify-locally). Python wheels use their own manylinux compatibility tags.
 
@@ -206,7 +226,7 @@ Extract the ZIP into `sdk/` beside your `CMakeLists.txt`. This example links the
 ```cmake
 cmake_minimum_required(VERSION 3.18)
 project(batch LANGUAGES CXX)
-find_package(SilanTUI 1.2 CONFIG REQUIRED)
+find_package(SilanTUI 1.3 CONFIG REQUIRED)
 add_executable(batch main.cpp)
 target_compile_features(batch PRIVATE cxx_std_17)
 target_link_libraries(batch PRIVATE SilanTUI::static)
@@ -222,15 +242,14 @@ Save this as `main.cpp`. A progress object starts on construction and stops at t
 int main() {
     silantui::ModernLogger log("evaluation");
     log.section("Evaluation pipeline");
-    log.step("Encode responses");
     silantui::ProgressGroups groups("Encode", {{"A", 2}, {"B", 1}}, "items", "Tokens");
-    {
+    log.action("Encode responses", [&] {
         auto progress = log.progress(3, groups);
         for (auto worker : {"A", "B", "A"}) {
             groups.advance(worker, 12);
             progress.advance();
         }
-    }
+    });
     log.success("Evaluation complete");
 }
 ```
@@ -254,17 +273,20 @@ int main(void) {
     silantui_logger *log = silantui_logger_new(NULL);
     silantui_task *task = NULL;
     int result = 1;
+    int started = 0;
     if (!log || silantui_section(log, "Evaluation pipeline") ||
-        silantui_step(log, "Encode responses")) goto done;
+        silantui_begin_step(log, "Encode responses", NULL)) goto done;
+    started = 1;
     task = silantui_progress(log, 3, "Encode");
     if (!task || silantui_progress_start(task)) goto done;
     for (int i = 0; i < 3; ++i)
         if (silantui_advance(task, 1)) goto done;
-    if (silantui_progress_stop(task) || silantui_success(log, "Evaluation complete")) goto done;
+    if (silantui_progress_stop(task)) goto done;
     result = 0;
 done:
     if (result) fprintf(stderr, "%s\n", silantui_last_error());
     silantui_progress_free(task);
+    if (started && silantui_end_step(log, result == 0)) result = 1;
     silantui_logger_free(log);
     return result;
 }
@@ -274,7 +296,7 @@ See the [API mapping and recovery guide](docs/NATIVE.md), [C header](native/incl
 
 ## Rust
 
-Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.2.0`. The standalone binary runs without Python.
+Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.3.0`. The standalone binary runs without Python.
 
 ```rust
 use silantui::{Level, ModernLogger};

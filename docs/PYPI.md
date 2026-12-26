@@ -5,14 +5,35 @@ Use the same Python logger in a terminal and a CI job. Rust renders headings, pr
 ## Install
 
 ```sh
-python -m pip install --only-binary=:all: "silantui>=1.2,<2"
+python -m pip install --only-binary=:all: "silantui>=1.3,<2"
 ```
 
 A compatible wheel includes the compiled extension. Building from source requires a recent stable Rust toolchain.
 
+## Follow a job
+
+![Six tables moving through three rounds of validation](https://raw.githubusercontent.com/Qingbolan/silantui/v1.3.0/assets/readme/actions.gif)
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger("checks", persist=False)
+log.section("Data checks")
+with log.action("Check records", next_step="Report results"):
+    with log.progress_bar(3, "Records") as (progress, task):
+        for value in (2, 3, 5):
+            if value <= 0:
+                raise ValueError("Expected a positive number")
+            progress.advance(task)
+with log.action("Report results"):
+    log.metrics({"Checked": 3})
+```
+
+Each section starts at 01. The terminal shows `❯` for work in progress and `○` for the next action. A normal return leaves `✓`. An exception or interrupt leaves `×` and propagates. Pipes get plain headings and a final progress summary. [Run the example](https://github.com/Qingbolan/silantui/blob/v1.3.0/examples/live_steps.py) with sample data.
+
 ## Compare experiment rounds
 
-![Live round comparison and foldable detail rows](https://raw.githubusercontent.com/Qingbolan/silantui/v1.2.0/assets/readme/experiment.png)
+![Live round comparison and foldable detail rows](https://raw.githubusercontent.com/Qingbolan/silantui/v1.3.0/assets/readme/experiment.png)
 
 ```python
 from silantui import ModernLogger
@@ -26,25 +47,9 @@ with log.experiment("Validation", interactive=True) as view:
                  [("Miss", "Myanmar"), ("Diff", "Luxembourg")], preview=1)
 ```
 
-Send updates directly from your evaluation loop. Use **d** to toggle details and **p** / **n** to change pages. Leave keyboard input off by omitting `interactive=True`. The [logger guide](https://github.com/Qingbolan/silantui/blob/v1.2.0/docs/LOGGER.md#live-experiments) covers label styles, full transcripts and CI output.
+Send updates directly from your evaluation loop. Use **d** to toggle details and **p** / **n** to change pages. Leave keyboard input off by omitting `interactive=True`. The [logger guide](https://github.com/Qingbolan/silantui/blob/v1.3.0/docs/LOGGER.md#live-experiments) covers label styles, full transcripts and CI output.
 
-## Log a job
-
-```python
-from silantui import ModernLogger
-
-log = ModernLogger("checks", persist=False)
-log.section("Data checks")
-log.step("Check records")
-with log.progress_bar(3, "Records") as (progress, task):
-    for value in (2, 3, 5):
-        if value <= 0:
-            raise ValueError("Expected a positive number")
-        progress.advance(task)
-log.success("All records passed")
-```
-
-Each section starts a fresh step count. The next step is numbered 01. Progress measures work within an action. When stdout is a pipe, the logger writes a final progress summary and skips cursor movement. Your application controls the process exit code.
+## Logs and recovery
 
 Omit `persist=False` to save a transcript and checkpoint. Use `log.log_path` to locate the file. `ModernLogger.resume(path)` restores the display state. Store application results separately.
 

@@ -67,7 +67,10 @@ impl LogTable {
             let layout = LogLayout::new(s);
             let mut lines = vec![];
             if !self.title.is_empty() {
-                lines.push(layout.heading(&self.title))
+                lines.push(layout.heading(&self.title));
+                if !self.columns.is_empty() {
+                    lines.push(String::new());
+                }
             }
             lines.push(layout.block(&self.grid(layout.inner)));
             return lines.join("\n");

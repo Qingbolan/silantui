@@ -24,9 +24,12 @@ int main(int argc, char **argv) {
   silantui_field fields[] = {{"Workers", "2"}, {"Model", "MiniLM"}};
   OK(silantui_metadata(log, fields, 2));
   OK(silantui_section(log, "Evaluation pipeline"));
-  OK(silantui_step(log, "Encode"));
+  CHECK(silantui_end_step(log, 1) < 0);
+  OK(silantui_begin_step(log, "Encode", "Score"));
+  CHECK(silantui_begin_step(log, "Nested", NULL) < 0);
   CHECK(silantui_step_number(log) == 1);
   OK(silantui_info(log, "Ready"));
+  OK(silantui_end_step(log, 1));
   OK(silantui_label(log, "Miss", "A [red]", NULL));
   silantui_metric m[] = {{"Stage", "Learning", "info"}, {"Charts", "10", NULL}};
   OK(silantui_metrics(log, m, 2));

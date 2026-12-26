@@ -38,6 +38,10 @@ log.success("Validation passed")
 
 Use `section` when the subject changes. It resets the counter. `step` numbers an action, `stage` emphasizes a message without affecting that counter, and `info` records an event. A short job may only need one action and a progress bar. The logger draws the title and rule itself.
 
+## Track a step through completion
+
+With SilanTUI 1.3 or later, wrap work in `with log.action("Load", next_step="Evaluate"):` and nest the progress or experiment inside it. Start the next action separately. The preview reserves no number. Let exceptions propagate through the block to mark failure. Keep `step()` for one-shot messages.
+
 ## Compare rounds during a run
 
 Use SilanTUI 1.2 or later. Open one `log.experiment` before loading inputs. Call `view.metrics` at stage changes, `view.round` for each score and `view.details` with a status in the first column. Use `view.record` for diagnostics that belong only in the saved log. Enable keyboard controls only if the view owns stdin. See [live examples](../../docs/LOGGER.md#live-experiments).

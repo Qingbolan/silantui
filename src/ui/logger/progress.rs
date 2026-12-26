@@ -100,15 +100,6 @@ impl ProgressState {
             .checked_div(self.total as u128)
             .unwrap_or(100)
             .min(100) as usize;
-        let eta = if self.completed == 0 {
-            "--:--".into()
-        } else {
-            clock(
-                (elapsed.as_secs_f64() * self.total.saturating_sub(self.completed) as f64
-                    / self.completed as f64)
-                    .ceil() as u64,
-            )
-        };
         let mut stats = format!("{pct:>3}%");
         if s.width >= 26 {
             stats += &format!("  {}/{}", self.completed, self.total)
@@ -116,7 +107,16 @@ impl ProgressState {
         if s.width >= 44 {
             stats += &s.paint(&format!("  {}", clock(elapsed.as_secs())), MUTED)
         }
-        if s.width >= 58 && pct < 100 {
+        if self.running() && s.width >= 58 && pct < 100 {
+            let eta = if self.completed == 0 {
+                "--:--".into()
+            } else {
+                clock(
+                    (elapsed.as_secs_f64() * self.total.saturating_sub(self.completed) as f64
+                        / self.completed as f64)
+                        .ceil() as u64,
+                )
+            };
             stats += &s.paint(&format!("  ETA {eta}"), MUTED)
         }
         let spinner = if self.running() && pct < 100 && s.width > 32 {

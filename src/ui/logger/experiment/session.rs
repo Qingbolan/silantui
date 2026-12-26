@@ -82,6 +82,7 @@ impl ExperimentFrame {
             .state
             .lock()
             .map_err(|_| io::Error::other("Experiment unavailable"))?;
+        let height = region.view_height(s, height);
         if finished {
             let limit = if region.is_active() && state.expanded() {
                 height.max(1)

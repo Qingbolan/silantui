@@ -106,9 +106,7 @@ impl LogLayout {
 
     pub(super) fn step(self, number: usize, text: &str) -> String {
         let s = self.inner;
-        let label = if s.color && s.width >= 24 {
-            format!(" Step {number:02}   ")
-        } else if s.width >= 24 {
+        let label = if s.width >= 24 {
             format!("Step {number:02}   ")
         } else {
             format!("{number:02}  ")
@@ -132,7 +130,7 @@ impl LogLayout {
         self.prefixed(&prefix, body)
     }
 
-    fn prefixed(self, prefix: &str, body: &str) -> String {
+    pub(super) fn prefixed(self, prefix: &str, body: &str) -> String {
         let s = self.inner;
         let offset = cells(prefix);
         if offset >= s.width {
