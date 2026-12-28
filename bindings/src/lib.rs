@@ -10,6 +10,7 @@ use silantui::*;
 use std::{path::PathBuf, time::Duration};
 mod display;
 mod experiment;
+mod llm;
 mod logger;
 mod prompt;
 mod terminal;
@@ -310,6 +311,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Profiles>()?;
     m.add_class::<Registry>()?;
     m.add_class::<Client>()?;
+    m.add_class::<llm::Model>()?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add("DEFAULT_CONFIG", config::DEFAULT_CONFIG)?;
     m.add("PRESETS", config::PRESETS)?;

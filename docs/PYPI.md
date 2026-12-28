@@ -5,14 +5,41 @@ Use the same Python logger in a terminal and a CI job. Rust renders headings, pr
 ## Install
 
 ```sh
-python -m pip install --only-binary=:all: "silantui>=1.5,<2"
+python -m pip install --only-binary=:all: "silantui>=1.6,<2"
 ```
 
 A compatible wheel includes the compiled extension. Building from source requires a recent stable Rust toolchain.
 
+## Stream a model reply
+
+![A Python MCP client streams a class balance review from a local example endpoint](https://raw.githubusercontent.com/Qingbolan/silantui/v1.6.0/assets/readme/mcp.gif)
+
+To use the optional model features, configure a trusted endpoint once. Replace the example URL and model ID, then set `LAB_TOKEN` in your environment. SilanTUI stores the variable name and reads the token when you load a model.
+
+```sh
+silantui configure --base-url https://models.example.org/v1 --token-env LAB_TOKEN --model fast
+silantui command review --system "Explain the imbalance and suggest a next step."
+silantui run review "96 samples in A, 32 in B."
+```
+
+```python
+from silantui import LLM
+
+review = LLM.load("review")
+answer = review("96 samples in A, 32 in B.")
+for fragment in review.stream("Both classes now have 64 samples."):
+    print(fragment, end="", flush=True)
+```
+
+Terminal output streams by default. Use `--no-stream` for a complete answer or `--stream` in a pipeline. See the [model guide](https://github.com/Qingbolan/silantui/blob/v1.6.0/docs/MODELS.md) for Anthropic, OpenAI-compatible servers, trusted environment files and concurrent calls.
+
+## Share a tool with an assistant
+
+Use `silantui mcp install claude` from a Claude Code project or `silantui mcp install codex` for Codex. The host keeps its primary model and can call the `ask` tool on the `silantui` server. Other clients can start `silantui mcp` over stdio. Approve only prompts you intend to send to the configured service. [Check or remove the registration](https://github.com/Qingbolan/silantui/blob/v1.6.0/README.md#mcp-for-claude-code-and-codex).
+
 ## Ask a question during a run
 
-![Choose validation checks and confirm the run](https://raw.githubusercontent.com/Qingbolan/silantui/v1.5.0/assets/readme/questions.gif)
+![Choose validation checks and confirm the run](https://raw.githubusercontent.com/Qingbolan/silantui/v1.6.0/assets/readme/questions.gif)
 
 ```python
 from silantui import ModernLogger
@@ -25,11 +52,11 @@ with log.action("Review inputs"):
     ready = log.confirm("Run checks?", default=False, hint=f"{name} / {split}")
 ```
 
-Use the arrow keys to move, Space to toggle and Enter to submit. The active view returns after the question. In a pipe, supply explicit defaults to avoid `EOFError`. [See the interactive example](https://github.com/Qingbolan/silantui/blob/v1.5.0/examples/questions.py).
+Use the arrow keys to move, Space to toggle and Enter to submit. The active view returns after the question. In a pipe, supply explicit defaults to avoid `EOFError`. [See the interactive example](https://github.com/Qingbolan/silantui/blob/v1.6.0/examples/questions.py).
 
 ## Follow a job
 
-![Six tables moving through three rounds of validation](https://raw.githubusercontent.com/Qingbolan/silantui/v1.5.0/assets/readme/actions.gif)
+![Six tables moving through three rounds of validation](https://raw.githubusercontent.com/Qingbolan/silantui/v1.6.0/assets/readme/actions.gif)
 
 ```python
 from silantui import ModernLogger
@@ -48,13 +75,13 @@ with log.action("Report results"):
     log.metrics({"Checked": 3})
 ```
 
-SilanTUI 1.4 numbers [chapters, sections and subsections](https://github.com/Qingbolan/silantui/blob/v1.5.0/docs/LOGGER.md#numbered-headings) automatically. Ghostty and Kitty display a rounded chapter tab. Read the current path with `log.heading_number`. Each heading restarts steps at 01.
+SilanTUI 1.4 numbers [chapters, sections and subsections](https://github.com/Qingbolan/silantui/blob/v1.6.0/docs/LOGGER.md#numbered-headings) automatically. Ghostty and Kitty display a rounded chapter tab. Read the current path with `log.heading_number`. Each heading restarts steps at 01.
 
-The terminal shows `❯` for work in progress and `○` for the next action. A normal return leaves `✓`. An exception or interrupt leaves `×` and propagates. Pipes get plain headings and a final progress summary. [Run the example](https://github.com/Qingbolan/silantui/blob/v1.5.0/examples/live_steps.py) with sample data.
+The terminal shows `❯` for work in progress and `○` for the next action. A normal return leaves `✓`. An exception or interrupt leaves `×` and propagates. Pipes get plain headings and a final progress summary. [Run the example](https://github.com/Qingbolan/silantui/blob/v1.6.0/examples/live_steps.py) with sample data.
 
 ## Compare experiment rounds
 
-![Live round comparison and foldable detail rows](https://raw.githubusercontent.com/Qingbolan/silantui/v1.5.0/assets/readme/experiment.png)
+![Live round comparison and foldable detail rows](https://raw.githubusercontent.com/Qingbolan/silantui/v1.6.0/assets/readme/experiment.png)
 
 ```python
 from silantui import ModernLogger
@@ -68,7 +95,7 @@ with log.experiment("Validation", interactive=True) as view:
                  [("Miss", "Myanmar"), ("Diff", "Luxembourg")], preview=1)
 ```
 
-Send updates directly from your evaluation loop. Use **d** to toggle details and **p** / **n** to change pages. Leave keyboard input off by omitting `interactive=True`. The [logger guide](https://github.com/Qingbolan/silantui/blob/v1.5.0/docs/LOGGER.md#live-experiments) covers label styles, full transcripts and CI output.
+Send updates directly from your evaluation loop. Use **d** to toggle details and **p** / **n** to change pages. Leave keyboard input off by omitting `interactive=True`. The [logger guide](https://github.com/Qingbolan/silantui/blob/v1.6.0/docs/LOGGER.md#live-experiments) covers label styles, full transcripts and CI output.
 
 ## Logs and recovery
 

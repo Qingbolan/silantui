@@ -9,6 +9,21 @@ cargo build --release --locked
 
 Use `--demo` to explore without credentials. Explicit `/save` and `/export` still write to disk. For a separate demo directory, set `SILANTUI_HOME` to a fresh directory.
 
+## One request or a reusable MCP tool
+
+With the standalone executable or Python entry point on PATH, set `LAB_TOKEN` in your environment. Replace the endpoint and model ID before running these commands.
+
+```sh
+silantui configure --base-url https://models.example.org/v1 --token-env LAB_TOKEN --model fast
+silantui ask "Summarize the difference between precision and recall."
+silantui command review --system "Give a decision and one next step."
+silantui run review --stream "Two parser tests timed out."
+```
+
+Terminal replies stream by default. Use `--no-stream` for one complete response. For a trusted file with `LAB_BASE_URL` and `LAB_API_KEY`, use `silantui configure --env-file ./project/.env --env-prefix LAB --model fast` instead.
+
+To register an optional model tool, use `silantui mcp install claude` in your Claude Code project or `silantui mcp install codex`. [Setup, examples and removal](https://github.com/Qingbolan/silantui/blob/v1.6.0/docs/MODELS.md).
+
 ## Connect a model
 
 Set the provider's credential in your environment before starting. The CLI accepts `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or the shared `LLM_API_KEY`. Specify the provider explicitly when using a shared key.
@@ -19,7 +34,7 @@ Set the provider's credential in your environment before starting. The CLI accep
 ./target/release/silantui --provider openai --base-url http://localhost:11434/v1 --model llama2
 ```
 
-For custom endpoints the CLI uses `--api-key` or `LLM_API_KEY`. Leave both unset when using a local server without authentication. Only use a trusted endpoint. The client sends the system prompt and current conversation history with each turn. `/model` changes the model name within the selected protocol. Restart to change the provider or endpoint.
+Custom endpoints accept a configured token variable or `SILANTUI_TOKEN` or `LLM_API_KEY`. For anonymous local use, omit credentials. Only use a trusted endpoint. The client sends the system prompt and current conversation history with each turn. `/model` changes the model name within the selected protocol. Restart to change the provider or endpoint.
 
 The CLI stores completed conversations as JSON in `~/.silantui/sessions` and Markdown exports alongside them. `SILANTUI_HOME` changes the CLI root. The Python `SessionManager()` retains its original `~/.ai_cli/sessions` default. Pass a directory explicitly to share sessions with the CLI.
 

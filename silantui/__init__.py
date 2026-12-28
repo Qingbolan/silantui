@@ -31,6 +31,7 @@ _EXPORTS = {
     "FormBuilder": ".ui.builder",
     "ChatDisplay": ".ui.chat_display",
     "LiveChatDisplay": ".ui.chat_display",
+    "LLM": ".integrations.llm",
     "AIClient": ".integrations.AIClient",
     "PRESET_CONFIGS": ".integrations.AIClient",
     "get_preset_config": ".integrations.AIClient",

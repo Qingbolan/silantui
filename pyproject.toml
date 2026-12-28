@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "silantui"
 dynamic = ["version"]
-description = "Native Rust terminal toolkit with Python bindings"
+description = "Rust terminal toolkit for live progress, interactive prompts, streaming model calls and MCP"
 readme = "docs/PYPI.md"
 requires-python = ">=3.8"
 license = {text = "MIT"}

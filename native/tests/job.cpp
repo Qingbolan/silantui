@@ -12,6 +12,11 @@ using namespace silantui;
 
 int main(int argc, char **argv) {
   CHECK(argc == 3);
+  if (std::string(argv[2]) == "llm") {
+    LLM model("review");
+    CHECK(model("rows", "fast") == "ok");
+    return 0;
+  }
   if (std::string(argv[2]) == "resume") {
     auto log = ModernLogger::resume(argv[1]);
     CHECK(log.current_chapter() == "Evaluation" && log.current_subsection() == "Embeddings");

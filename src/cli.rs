@@ -2,12 +2,14 @@ use crate::{app::*, *};
 use anyhow::{Result, ensure};
 use clap::Parser;
 use std::{
-    env,
     fs::OpenOptions,
     io::{self, IsTerminal, Write},
 };
 
 mod live;
+mod mcp;
+mod model;
+use model::Operation;
 
 #[derive(clap::ValueEnum, Clone, Copy, PartialEq)]
 enum InputMode {
@@ -25,23 +27,12 @@ struct Options {
     /// Try the interface locally. No API calls or automatic saves.
     #[arg(long)]
     demo: bool,
-    /// API credential. Prefer environment variables for interactive use.
-    #[arg(long)]
-    api_key: Option<String>,
-    /// Model identifier sent to the provider.
-    #[arg(long)]
-    model: Option<String>,
-    /// Custom API root, including /v1 for OpenAI-compatible servers.
-    #[arg(long, env = "SILANTUI_BASE_URL")]
-    base_url: Option<String>,
-    /// HTTP protocol to use with the model.
-    #[arg(long, env = "SILANTUI_PROVIDER")]
-    provider: Option<Provider>,
-    /// Initial system prompt.
-    #[arg(long)]
-    system: Option<String>,
+    #[command(flatten)]
+    model_options: ModelOptions,
+    #[command(subcommand)]
+    operation: Option<Operation>,
     /// Load a named profile from commands.json.
-    #[arg(long)]
+    #[arg(long, global = true)]
     profile: Option<String>,
     #[arg(long)]
     log_level: Option<Level>,
@@ -80,14 +71,28 @@ struct Options {
     #[arg(value_name = "SLASH_COMMAND")]
     command: Option<String>,
 }
+
 pub fn run(args: Vec<String>) -> Result<u8> {
-    let mut opt = match Options::try_parse_from(args) {
+    let mut opt = match Options::try_parse_from(&args) {
         Ok(o) => o,
         Err(e) => {
             e.print()?;
             return Ok(e.exit_code() as u8);
         }
     };
+    if let Some(op) = opt.operation.take() {
+        ensure!(
+            !opt.demo
+                && opt.command.is_none()
+                && !opt.traditional
+                && !opt.setup_aliases
+                && !opt.list_aliases
+                && opt.add_alias.is_empty()
+                && opt.remove_alias.is_none(),
+            "Do not combine model operations with interactive or alias options"
+        );
+        return op.execute(opt.model_options, opt.profile.as_deref(), &args[0]);
+    }
     let commands = builtins();
     if let Some(cmd) = &opt.command {
         ensure!(cmd.starts_with('/'), "Expected /help or a CLI flag");
@@ -145,68 +150,32 @@ pub fn run(args: Vec<String>) -> Result<u8> {
         println!("Removed /{name}");
         return Ok(0);
     }
-    if let Some(name) = &opt.profile {
-        let profile = aliases
-            .commands
-            .get(name)
-            .ok_or_else(|| anyhow::anyhow!("Unknown profile {name}"))?;
-        let setting = |key: &str| profile[key].as_str().map(str::to_owned);
-        opt.model = opt.model.or_else(|| setting("model"));
-        opt.system = opt.system.or_else(|| setting("system"));
-        if opt.log_level.is_none()
-            && let Some(level) = setting("log_level")
-        {
-            use clap::ValueEnum;
-            opt.log_level = Some(Level::from_str(&level, true).map_err(anyhow::Error::msg)?);
-        }
+    if let Some(name) = &opt.profile
+        && opt.log_level.is_none()
+        && let Some(level) = aliases.profile(name)?["log_level"].as_str()
+    {
+        use clap::ValueEnum;
+        opt.log_level = Some(Level::from_str(level, true).map_err(anyhow::Error::msg)?);
     }
-    let provider = opt.provider.unwrap_or_else(|| {
-        if opt.base_url.is_some()
-            || opt
-                .model
-                .as_deref()
-                .is_some_and(|s| !s.starts_with("claude"))
-            || (env::var_os("OPENAI_API_KEY").is_some()
-                && env::var_os("ANTHROPIC_API_KEY").is_none()
-                && opt.model.is_none())
-        {
-            Provider::Openai
-        } else {
-            Provider::Anthropic
-        }
-    });
-    let (env_key, default_model) = match provider {
-        Provider::Anthropic => ("ANTHROPIC_API_KEY", "claude-sonnet-4-20250514"),
-        Provider::Openai => ("OPENAI_API_KEY", "gpt-4o"),
-    };
-    let key = opt
-        .api_key
-        .clone()
-        .or_else(|| env::var("LLM_API_KEY").ok())
-        .or_else(|| {
-            opt.base_url
-                .is_none()
-                .then(|| env::var(env_key).ok())
-                .flatten()
-        })
-        .unwrap_or_default();
-    if key.is_empty() && opt.base_url.is_none() && !opt.demo {
+    let Some(Llm { client, system }) = Llm::resolve(
+        opt.profile.as_deref(),
+        std::mem::take(&mut opt.model_options),
+        &aliases,
+        opt.demo,
+    )?
+    else {
         println!(
-            "SilanTUI\n\n  silantui --demo          Explore locally\n  silantui /help           Browse commands\n  silantui --help          View all options\n\nSet LLM_API_KEY or {env_key} to start a conversation."
+            "SilanTUI\n\n  silantui --demo          Explore locally\n  silantui ask --help      Send one prompt\n  silantui /help           Browse commands\n  silantui --help          View all options\n\nSet SILANTUI_TOKEN or a provider key to start a conversation."
         );
         return Ok(0);
-    }
-    let mut client = AIClient::new(provider, key, opt.model.as_deref().unwrap_or(default_model));
-    if let Some(url) = &opt.base_url {
-        client.base_url = url.clone()
-    }
+    };
     let mut workspace = Workspace {
         chat: ChatDisplay::default(),
         sessions: SessionManager::new(home().join("sessions")),
         aliases,
         client,
         theme: opt.theme,
-        system: opt.system.clone(),
+        system,
         translator: Translator::default(),
         demo: opt.demo,
     };

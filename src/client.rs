@@ -7,7 +7,10 @@ use std::{
     time::Duration,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
 pub enum Provider {
     Openai,
     Anthropic,
@@ -20,7 +23,9 @@ pub struct AIClient {
     pub max_tokens: u32,
     pub timeout: Duration,
     pub provider: Provider,
+    pub user: Option<String>,
     key: String,
+    agent: ureq::Agent,
 }
 impl AIClient {
     pub fn new(provider: Provider, key: impl Into<String>, model: impl Into<String>) -> Self {
@@ -32,6 +37,8 @@ impl AIClient {
             model: model.into(),
             base_url: base_url.into(),
             key: key.into(),
+            user: None,
+            agent: ureq::AgentBuilder::new().redirects(0).build(),
             max_tokens: 4096,
             timeout: Duration::from_secs(60),
             provider,
@@ -54,6 +61,13 @@ impl AIClient {
                 messages.insert(0, json!({"role":"system","content":text}))
             }
         }
+        if let Some(user) = &self.user {
+            if anthropic {
+                body["metadata"] = json!({"user_id":user});
+            } else {
+                body["user"] = json!(user);
+            }
+        }
         body["messages"] = messages.into();
         let base = self.base_url.trim_end_matches('/');
         let path = if !anthropic {
@@ -63,11 +77,10 @@ impl AIClient {
         } else {
             "v1/messages"
         };
-        let agent = ureq::AgentBuilder::new()
-            .redirects(0)
-            .timeout(self.timeout)
-            .build();
-        let req = agent.post(&format!("{base}/{path}"));
+        let req = self
+            .agent
+            .post(&format!("{base}/{path}"))
+            .timeout(self.timeout);
         let req = if self.key.is_empty() && !anthropic {
             req
         } else if anthropic {

@@ -13,6 +13,12 @@ For C11 or C++17, get the matching native SDK from GitHub Releases. Use the [CMa
 
 For Python, use the project's Python environment and lock a compatible `silantui>=1,<2` wheel. Check the loaded version and location with `python -c "import silantui as s; print(s.__version__, s.__file__)"`. For an unpublished build install the matching local wheel. Older 0.2 releases have different dependencies and APIs.
 
+## Call a configured model or expose an MCP tool
+
+Use SilanTUI 1.6 or later. Load `review = LLM.load("review")` from `silantui` once, then call `review(text)` for a string or iterate over `review.stream(text)`. To reuse the same command in a pipeline, run `silantui run review < input.txt` and check the exit code. See [model commands](../../docs/MODELS.md) for connection defaults and credential references.
+
+An MCP host can launch `silantui mcp --profile review`. Its `ask` tool accepts a prompt and optional streaming flag. The configured provider receives the prompt. Keep credentials and unrelated project data out of the request. Register with a host only when requested.
+
 ## Instrument one job
 
 Use a logger per run. Pass it into workers that share the same transcript. Subclass the public Python class to add vocabulary specific to the application. Keep actual rendering in Rust.

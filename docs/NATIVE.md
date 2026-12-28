@@ -1,6 +1,6 @@
-# ModernLogger for C and C++
+# SilanTUI for C and C++
 
-[Download an SDK and build a first program](../README.md#native-sdk). The C ABI owns the boundary to Rust. The C++17 header adds move-only handles, scope-based cleanup and exceptions. The native SDK covers the logger. Full-screen Ratatui widgets use the Rust API.
+[Download an SDK and build a first program](../README.md#native-sdk). The C ABI owns the boundary to Rust. The C++17 header adds move-only handles, scope-based cleanup and exceptions. SDK 1.6 adds [callable models](MODELS.md#rust-c-and-c) to the logger API. Load a named command with `silantui_llm_load` in C or `silantui::LLM` in C++. Full-screen Ratatui widgets use the Rust API.
 
 ## Choose an operation
 
@@ -43,7 +43,7 @@ Use one active progress display, experiment or stream per logger. Show parallel 
 
 ## Interactive questions
 
-SDK 1.5.0 includes [live questions](LOGGER.md#interactive-questions). Rebuild both the headers and library together. C++ returns labels and throws on cancellation or missing input.
+SDK 1.5.0 introduced [live questions](LOGGER.md#interactive-questions). Rebuild both the headers and library together. C++ returns labels and throws on cancellation or missing input.
 
 ```cpp
 auto name = log.ask("Run name", "baseline");

@@ -12,6 +12,14 @@
 
 int main(int argc, char **argv) {
   CHECK(argc == 3);
+  if (strcmp(argv[2], "llm") == 0) {
+    silantui_llm *model = silantui_llm_load("review", NULL);
+    CHECK(model);
+    const char *reply = silantui_llm_submit(model, "rows", "fast");
+    CHECK(reply && strcmp(reply, "ok") == 0);
+    silantui_llm_free(model);
+    return 0;
+  }
   CHECK(silantui_step(NULL, "invalid") < 0 && *silantui_last_error());
   silantui_options o = silantui_defaults();
   o.log_file = argv[1];

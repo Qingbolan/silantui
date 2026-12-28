@@ -1,6 +1,7 @@
 """Python configuration properties backed by the Rust configuration store."""
 
 import json
+import os
 from pathlib import Path
 from .. import _native
 
@@ -9,7 +10,7 @@ class ConfigManager:
     DEFAULT_CONFIG = json.loads(_native.DEFAULT_CONFIG)
 
     def __init__(self, config_dir=None, config_name="config.json", auto_save=True):
-        self.config_dir = Path(config_dir or Path.home() / ".silantui")
+        self.config_dir = Path(config_dir or os.getenv("SILANTUI_HOME") or Path.home() / ".silantui")
         self.config_name = config_name
         self.config_path = self.config_dir / self.config_name
         self._store = _native.Config(self.config_path, auto_save)

@@ -57,6 +57,18 @@ inline Options defaults() { return silantui_defaults(); }
 inline StreamOptions stream_defaults() { return silantui_stream_defaults(); }
 inline std::string version() { return silantui_version(); }
 
+class LLM : public detail::Handle<silantui_llm, silantui_llm_free> {
+public:
+  explicit LLM(const char *profile = nullptr, const char *model = nullptr)
+      : Handle(silantui_llm_load(profile, model)) {}
+  std::string submit(const std::string &prompt, const char *model = nullptr) const {
+    return detail::require(silantui_llm_submit(get(), prompt.c_str(), model));
+  }
+  std::string operator()(const std::string &prompt, const char *model = nullptr) const {
+    return submit(prompt, model);
+  }
+};
+
 class ProgressGroups : public detail::Handle<silantui_groups, silantui_groups_free> {
   friend class Progress;
   explicit ProgressGroups(silantui_groups *raw) : Handle(raw) {}

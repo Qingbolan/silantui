@@ -1,6 +1,7 @@
 """Python access to native command profiles and aliases."""
 
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -9,7 +10,7 @@ from .. import _native
 
 class CommandManager:
     def __init__(self, config_dir=None):
-        self.config_dir = Path(config_dir or Path.home() / ".silantui")
+        self.config_dir = Path(config_dir or os.getenv("SILANTUI_HOME") or Path.home() / ".silantui")
         self.commands_file = self.config_dir / "commands.json"
         self.load_commands()
 

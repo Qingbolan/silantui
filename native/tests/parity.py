@@ -1,6 +1,9 @@
 """Exercise installed SDKs and the installed Python wheel from a consumer build."""
 
 import difflib
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+from threading import Thread
 import os
 from pathlib import Path
 import re
@@ -141,7 +144,40 @@ def terminal(program, path, mode):
         os.close(slave)
 
 
+def model_commands(root, programs):
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append((self.path, self.headers.get("Authorization"), body))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"choices":[{"message":{"content":"ok"}}]}')
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        env = dict(os.environ, SILANTUI_HOME=str(root), SILANTUI_PROVIDER="openai",
+                   SILANTUI_BASE_URL=f"http://127.0.0.1:{server.server_port}/v1",
+                   SILANTUI_TOKEN="local", SILANTUI_USER="worker")
+        (root / "commands.json").write_text(json.dumps({"review": {"system": "Check"}}))
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            for app in programs:
+                subprocess.run([app, "unused", "llm"], check=True, env=env)
+        finally:
+            server.shutdown()
+            thread.join()
+    assert len(requests) == 2 and requests[0] == requests[1]
+    path, auth, body = requests[0]
+    assert path == "/v1/chat/completions" and auth == "Bearer local"
+    assert body["user"] == "worker" and body["model"] == "fast"
+    assert body["messages"] == [{"role": "system", "content": "Check"},
+                                {"role": "user", "content": "rows"}]
+
+
 def test(root, c, cpp):
+    model_commands(root, (c, cpp))
     pylog = root / "python.log"
     expected = normalized(subprocess.check_output([sys.executable, __file__, pylog]))
     assert expected.count("3 / 3 items") == 1 and "3/8" in expected

@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Live progress and readable logs for Python, Rust, C and C++.</strong><br>
-  Track a run, ask for a decision and continue in the same terminal.
+  Track a run, stream model replies and share one MCP tool with Claude Code and Codex.
 </p>
 
 <p align="center">
@@ -16,6 +16,8 @@
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
+  <a href="#model-commands">Models</a> ·
+  <a href="#mcp-for-claude-code-and-codex">MCP</a> ·
   <a href="#interactive-questions">Questions</a> ·
   <a href="#numbered-headings">Headings</a> ·
   <a href="#live-experiments">Live experiments</a> ·
@@ -27,13 +29,13 @@
   <a href="docs/LOGGER.md">Logger reference</a>
 </p>
 
-![An evaluation asks for a run name, a data split, two checks and confirmation, then reports the findings](assets/readme/questions.gif)
+![The SilanTUI example MCP client discovers the ask tool and streams a dataset review into a live terminal panel](assets/readme/mcp.gif)
 
 <p align="center">
-  <sub>New in 1.5 · Interactive questions inside a live step · Rust renderer</sub><br>
-  <a href="examples/questions.py">Run the demo</a> ·
-  <a href="assets/readme/questions.png">Inspect a frame</a> ·
-  <a href="#interactive-questions">Keyboard controls</a>
+  <sub>New in 1.6 · Python MCP client calling the Rust server with a local example response</sub><br>
+  <a href="#model-commands">Configure a model</a> ·
+  <a href="#mcp-for-claude-code-and-codex">Connect your assistant</a> ·
+  <a href="examples/mcp_client.py">View the client</a>
 </p>
 
 - **Python** — Import a subclassable `ModernLogger`. PyO3 connects it to the Rust renderer. Wheels have zero Python runtime dependencies.
@@ -45,10 +47,10 @@
 
 ### Python
 
-Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.5.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
+Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.6.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
 
 ```sh
-python -m pip install silantui==1.5.0
+python -m pip install silantui==1.6.0
 ```
 
 For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use the tagged crate](#rust).
@@ -59,20 +61,20 @@ For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use
 Pip can also select a wheel directly from the GitHub release.
 
 ```sh
-python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.5.0 silantui==1.5.0
+python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.6.0 silantui==1.6.0
 ```
 
 Download a compatible wheel from [Releases](https://github.com/Qingbolan/silantui/releases) or use the GitHub CLI to let pip select it locally.
 
 ```sh
-gh release download v1.5.0 -R Qingbolan/silantui -p '*.whl' -D wheels
-python -m pip install --no-index --find-links wheels silantui==1.5.0
+gh release download v1.6.0 -R Qingbolan/silantui -p '*.whl' -D wheels
+python -m pip install --no-index --find-links wheels silantui==1.6.0
 ```
 
 With Git and stable Rust installed, build the tagged source directly.
 
 ```sh
-python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.5.0"
+python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.6.0"
 ```
 
 </details>
@@ -110,7 +112,93 @@ Use `log.step("Read records")` for a one-time marker. Use `with log.action(...)`
 
 Try the [complete Python example](examples/benchmark.py) or [subclass the logger](examples/ci_check.py) to give a build its own reporting methods. The [GEM-Bench contract test](tests/test_bindings.py) covers all 19 original logger methods.
 
+## Model commands
+
+Run one prompt in a shell, load the same instruction in Python, or expose it as an MCP tool. SilanTUI 1.6 supports OpenAI-compatible chat completions and Anthropic Messages. Logging works offline. A model request happens only when you call it.
+
+### Configure a connection
+
+Choose your service's model ID in place of `fast`. For an OpenAI-compatible endpoint, set `LAB_TOKEN` in your environment or secret manager, then save the variable name.
+
+```sh
+silantui configure --base-url https://models.example.org/v1 --token-env LAB_TOKEN --model fast
+```
+
+Already have a trusted project file containing `LAB_BASE_URL` and `LAB_API_KEY`? Use this alternative. The CLI records the file path and endpoint and reads the key on each new load. It never copies the key into the saved connection.
+
+```sh
+silantui configure --env-file ./project/.env --env-prefix LAB --model fast
+```
+
+Defaults live in `~/.silantui`. Set `SILANTUI_HOME` before configuring to keep a project separate. See [provider settings, credential selection and key rotation](docs/MODELS.md#set-up-one-endpoint).
+
+### Ask once or save a command
+
+```sh
+silantui ask --no-stream "Class shares for 96 A and 32 B samples?"
+silantui command review --system "Explain the imbalance and suggest a next step."
+silantui run review --stream "96 samples in A, 32 in B."
+```
+
+![A complete reply shows class proportions, then the review command streams a recommendation](assets/readme/models.gif)
+
+*Recorded with the SilanTUI CLI and a local service returning fixed example replies.*
+
+| Input and output | Default | Choose explicitly |
+| --- | --- | --- |
+| Terminal stdout | Stream text as it arrives | `--no-stream` waits for the full reply |
+| Redirected stdout | Write a complete answer | `--stream` flushes each fragment |
+| Piped input | Read stdin to EOF | `silantui run review < results.txt` |
+
+`ask` and `run` keep stdout for the answer and stderr for errors. They create no chat history. Check the exit status before using a streamed result.
+
+### Call the same command in Python
+
+```python
+from silantui import LLM
+
+review = LLM.load("review")
+answer = review("96 samples in A, 32 in B.")
+second = review.submit("60 samples in A, 40 in B.", model="careful")
+
+for text in review.stream("Both classes have 64 samples."):
+    print(text, end="", flush=True)
+```
+
+`LLM.load()` uses your defaults. Calling the object or its `submit` method returns a string. A model override lasts for one request. Use `pool.submit(review, text)` for a Future. [Concurrent workers](docs/MODELS.md#load-once-and-call-from-workers) · [Rust, C and C++ examples](docs/MODELS.md#rust-c-and-c)
+
+## MCP for Claude Code and Codex
+
+Give an assistant a second model to consult while keeping its primary model. The local stdio server exposes one tool, `ask`. Only approve prompts you want sent to the configured provider. Calls may incur charges.
+
+**Choose one host** after configuring the connection. The installer uses the host CLI on your PATH. Run the Claude Code command from the project where you want the tool.
+
+| Host | Register | Check | Remove |
+| --- | --- | --- | --- |
+| Claude Code (local project) | `silantui mcp install claude` | `claude mcp get silantui` | `claude mcp remove silantui -s local` |
+| Codex | `silantui mcp install codex` | `codex mcp get silantui` | `codex mcp remove silantui` |
+
+Restart the host if needed. Try this prompt in your assistant.
+
+> Use the silantui server's ask tool to review this summary. Send only the summary. Class A has 96 samples. Class B has 32 samples.
+
+For a dedicated reviewer, use `silantui mcp install codex --name reviewer --profile review`. To connect another MCP client, launch `silantui mcp --profile review` as its stdio subprocess.
+
+Clients that supply a progress token can display reply fragments. The final tool result contains the full answer. [Run the Python MCP client](examples/mcp_client.py) with the optional `mcp` 2.x SDK or read the [protocol and setup guide](docs/MODELS.md#add-a-model-tool-to-claude-code-or-codex).
+
+
 ## Interactive questions
+
+![An evaluation asks for a run name, a data split, two checks and confirmation, then reports the findings](assets/readme/questions.gif)
+
+<p align="center">
+  <sub>Interactive questions inside a live step · Rust renderer</sub><br>
+  <a href="examples/questions.py">Run the demo</a> ·
+  <a href="assets/readme/questions.png">Inspect a frame</a> ·
+  <a href="#model-commands">Models</a> ·
+  <a href="#mcp-for-claude-code-and-codex">MCP</a> ·
+  <a href="#interactive-questions">Keyboard controls</a>
+</p>
 
 Pause before an expensive run, choose the data to process and confirm the plan. Each call waits for one answer. Other workers can keep running. When the dialog closes, the latest progress or experiment view returns with its keyboard controls.
 
@@ -176,6 +264,8 @@ Each heading restarts steps at **01**. Jobs that only call `section()` keep thei
   <sub>Release validation · 300 sample records · 6 tables · 3 rounds · Kitty graphics</sub><br>
   <a href="examples/live_steps.py">Run the demo</a> ·
   <a href="assets/readme/actions-expanded.png">Inspect a frame</a> ·
+  <a href="#model-commands">Models</a> ·
+  <a href="#mcp-for-claude-code-and-codex">MCP</a> ·
   <a href="#interactive-questions">Questions</a> ·
   <a href="#numbered-headings">Chapter styling</a> ·
   <a href="docs/LOGGER.md#live-steps">Step lifecycle</a>
@@ -284,11 +374,11 @@ For disposable CI jobs use `persist=False`. An error message leaves the process 
 
 Use the same Rust renderer from C11 or C++17. The SDK includes both headers, a shared library, a static library and a relocatable CMake package. Applications using the SDK run without Python or a Rust toolchain.
 
-| Download 1.5.0 | x86-64 | Arm64 |
+| Download 1.6.0 | x86-64 | Arm64 |
 | --- | --- | --- |
-| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.5.0/silantui-native-1.5.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.5.0/silantui-native-1.5.0-linux-arm64.zip) |
-| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.5.0/silantui-native-1.5.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.5.0/silantui-native-1.5.0-macos-arm64.zip) |
-| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.5.0/silantui-native-1.5.0-windows-x86_64.zip) | — |
+| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.6.0/silantui-native-1.6.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.6.0/silantui-native-1.6.0-linux-arm64.zip) |
+| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.6.0/silantui-native-1.6.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.6.0/silantui-native-1.6.0-macos-arm64.zip) |
+| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.6.0/silantui-native-1.6.0-windows-x86_64.zip) | — |
 
 The Linux shared libraries require glibc 2.39 or newer. On older distributions, [build the SDK locally](docs/NATIVE.md#build-and-verify-locally). Python wheels use their own manylinux compatibility tags.
 
@@ -297,7 +387,7 @@ Extract the ZIP into `sdk/` beside your `CMakeLists.txt`. This example links the
 ```cmake
 cmake_minimum_required(VERSION 3.18)
 project(batch LANGUAGES CXX)
-find_package(SilanTUI 1.5 CONFIG REQUIRED)
+find_package(SilanTUI 1.6 CONFIG REQUIRED)
 add_executable(batch main.cpp)
 target_compile_features(batch PRIVATE cxx_std_17)
 target_link_libraries(batch PRIVATE SilanTUI::static)
@@ -367,7 +457,7 @@ See the [API mapping and recovery guide](docs/NATIVE.md), [C header](native/incl
 
 ## Rust
 
-Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.5.0`. The standalone binary runs without Python.
+Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.6.0`. The standalone binary runs without Python.
 
 ```rust
 use silantui::{Level, ModernLogger};
@@ -404,6 +494,7 @@ Start with [agent.md](agent.md) for public APIs and [the SilanTUI skill](SKU/sil
 
 | I want to… | Start here |
 | --- | --- |
+| Connect a model or an MCP client | [Model commands](docs/MODELS.md) and [MCP client example](examples/mcp_client.py) |
 | Replace a GEM-Bench import | [Python example](examples/benchmark.py) and [logger contract](tests/test_bindings.py) |
 | Report a CI failure | [CheckLogger](examples/ci_check.py) and [downstream test](tests/test_ci_consumer.py) |
 | Add C or C++ logging | [SDK guide](docs/NATIVE.md) and [consumer tests](native/tests) |

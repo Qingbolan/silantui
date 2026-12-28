@@ -155,6 +155,10 @@ pub struct CommandManager {
     pub commands: BTreeMap<String, Value>,
 }
 impl CommandManager {
+    pub(crate) fn directory(&self) -> &std::path::Path {
+        self.path.parent().expect("commands.json has a parent")
+    }
+
     pub fn open(dir: impl Into<PathBuf>) -> Result<Self> {
         let path = dir.into().join("commands.json");
         let commands = if path.try_exists()? {
@@ -174,6 +178,12 @@ impl CommandManager {
         atomic_write(&self.path, &serde_json::to_vec_pretty(&updated)?)?;
         self.commands = updated;
         Ok(())
+    }
+    pub fn profile(&self, name: &str) -> Result<&Value> {
+        self.commands
+            .get(name)
+            .filter(|entry| entry.is_object() && entry.get("command").is_none())
+            .with_context(|| format!("Unknown model profile {name}"))
     }
     pub fn add_command(&mut self, name: &str, value: Value) -> Result<()> {
         ensure!(valid_name(name) && value.is_object(), "Invalid command");

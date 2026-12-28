@@ -18,6 +18,13 @@ typedef struct silantui_groups silantui_groups;
 typedef struct silantui_report silantui_report;
 typedef struct silantui_text_stream silantui_text_stream;
 
+/* NULL profile/model use defaults. submit returns a thread-local getter string.
+ * A per-call model never mutates the shared handle. */
+typedef struct silantui_llm silantui_llm;
+silantui_llm *silantui_llm_load(const char *profile, const char *model);
+const char *silantui_llm_submit(const silantui_llm *, const char *prompt, const char *model);
+void silantui_llm_free(silantui_llm *);
+
 const char *silantui_last_error(void);
 const char *silantui_version(void);
 enum silantui_level {
