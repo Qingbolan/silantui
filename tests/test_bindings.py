@@ -604,13 +604,18 @@ def test_section_fill_and_step_alignment(tmp_path, monkeypatch):
 
     # Only the baseline continues past the tab. It spans the sloped join
     # without a gap, a darker overlap or a second stroke at mid-height.
+    # The tab stroke and rule end at the same cell centers as panel borders.
+    half_cell = w // 90 // 2
     edges = []
     for y in range(h):
         alpha = pixels[4 * w * y + 3 : 4 * w * (y + 1) : 4]
+        assert not any(alpha[-half_cell:])
+        if y == h // 2:
+            assert next(i for i, a in enumerate(alpha) if a) == half_cell - 1
         if y >= h - 3:
-            assert min(alpha[w // 10 :]) == alpha[-1] > 0
+            assert min(alpha[w // 10 : -half_cell]) == alpha[-half_cell - 1] > 0
             if y == h - 2:
-                assert alpha[-1] == 255
+                assert alpha[-half_cell - 1] == 255
             continue
         assert alpha[-1] == 0
         if 255 not in alpha:
@@ -799,6 +804,7 @@ def test_only_chapters_use_graphics_in_a_numbered_outline(monkeypatch, tmp_path,
     plain = [re.sub(r"\x1b\[[0-9;]*m", "", row) for row in rows]
     assert plain[0].startswith(" " * (margin + 1) + "1  学习")
     assert plain[2].startswith(" " * margin + "1.1  Evidence  ─")
+    assert plain[2].endswith("╴")
     assert plain[3] == " " * margin + "1.1.1  Charts"
     assert "\x1b[1m" in rows[2] and "\x1b[1m" not in rows[3]
     assert plain[5].startswith(" " * margin + "❯ 01  Read")

@@ -60,6 +60,19 @@ const char *silantui_current_subsection(silantui_logger *);
 const char *silantui_heading_number(silantui_logger *);
 const char *silantui_current_section(silantui_logger *);
 size_t silantui_step_number(silantui_logger *);
+/* Synchronous questions. hint may be NULL. With no terminal, only explicit
+ * defaults succeed. For confirmation use -1 for absent, 0 for no, 1 for yes.
+ * ask returns a borrowed string. select returns a zero-based index.
+ * SIZE_MAX means no default for select and no upper limit for multiselect.
+ * For multiselect pass NULL,0 for no defaults. out must hold n indices.
+ * Returns the selected count or SIZE_MAX. Cancellation is an error. */
+int32_t silantui_confirm(silantui_logger *, const char *title, int32_t initial, const char *hint);
+const char *silantui_ask(silantui_logger *, const char *title, const char *initial, const char *hint);
+size_t silantui_select(silantui_logger *, const char *title, const char *const *labels, size_t n,
+                       size_t initial, const char *hint);
+size_t silantui_multiselect(silantui_logger *, const char *title, const char *const *labels, size_t n,
+                            const size_t *defaults, size_t count, size_t min, size_t max,
+                            const char *hint, size_t *out);
 int32_t silantui_banner(silantui_logger *, const char *project, const char *title,
                         const char *description, const char *font);
 int32_t silantui_metadata(silantui_logger *, const silantui_field *, size_t count);

@@ -1,63 +1,22 @@
 //! Terminal-only input and resize subscription. No stdin reader for pipes or
 //! noninteractive callers. Preserve output processing and the host's Ctrl+C.
+use super::super::keyboard::{Keyboard, Lease};
+use super::super::layout::motion_phase;
 use super::ExperimentView;
-use crate::{LiveRegion, Surface};
-use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use crate::{LiveRegion, LogLayout, Surface};
+use crossterm::event::{Event, KeyCode, KeyEventKind};
 use std::{
     io::{self, IsTerminal},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::{Duration, Instant},
+    sync::{Arc, Mutex},
+    time::Instant,
 };
 
-static INPUT: AtomicBool = AtomicBool::new(false);
-struct Keyboard {
-    #[cfg(unix)]
-    original: rustix::termios::Termios,
-}
-impl Keyboard {
-    fn acquire() -> io::Result<Self> {
-        if INPUT.swap(true, Ordering::AcqRel) {
-            return Err(io::Error::other("Terminal input already claimed"));
-        }
-        let result = Self::open();
-        if result.is_err() {
-            INPUT.store(false, Ordering::Release);
-        }
-        result
-    }
-    #[cfg(unix)]
-    fn open() -> io::Result<Self> {
-        use rustix::termios::{LocalModes, OptionalActions, tcgetattr, tcsetattr};
-        let original = tcgetattr(io::stdin())?;
-        let mut mode = original.clone();
-        mode.local_modes
-            .remove(LocalModes::ICANON | LocalModes::ECHO);
-        tcsetattr(io::stdin(), OptionalActions::Now, &mode)?;
-        Ok(Self { original })
-    }
-    #[cfg(not(unix))]
-    fn open() -> io::Result<Self> {
-        Ok(Self {})
-    }
-}
-impl Drop for Keyboard {
-    fn drop(&mut self) {
-        #[cfg(unix)]
-        {
-            use rustix::termios::{OptionalActions, tcsetattr};
-            let _ = tcsetattr(io::stdin(), OptionalActions::Now, &self.original);
-        }
-        INPUT.store(false, Ordering::Release);
-    }
-}
 #[derive(Clone)]
 pub struct ExperimentFrame {
     state: Arc<Mutex<ExperimentView>>,
     keys: bool,
     started: Instant,
+    tick_only: bool,
 }
 impl ExperimentFrame {
     pub fn update(
@@ -82,7 +41,8 @@ impl ExperimentFrame {
             .state
             .lock()
             .map_err(|_| io::Error::other("Experiment unavailable"))?;
-        let height = region.view_height(s, height);
+        let row = region.view_offset(s, height);
+        let height = height.saturating_sub(row).max(1);
         if finished {
             let limit = if region.is_active() && state.expanded() {
                 height.max(1)
@@ -91,20 +51,25 @@ impl ExperimentFrame {
             };
             return Ok(region.finish(state.render(s, limit, false)));
         }
-        let secs = self.started.elapsed().as_secs();
+        let elapsed = self.started.elapsed();
+        let secs = elapsed.as_secs();
         let mut header = state.title.clone();
         let timer = format!("{:02}:{:02}", secs / 60, secs % 60);
         if super::cells(&header) + timer.len() + 8 < s.width {
             header += &format!("   {timer}");
         }
-        let body = state.render_with_title(s, height.saturating_sub(1).max(1), self.keys, &header);
+        let header = LogLayout::new(s).live_heading(&header, motion_phase(elapsed));
+        if self.tick_only {
+            return Ok(region.tick_view(row, &header));
+        }
+        let body = state.render_with_title(s, height.saturating_sub(1).max(1), self.keys, header);
         Ok(region.resize(s.width, height, body, 0))
     }
     fn input(&self) -> io::Result<bool> {
-        if !self.keys || !event::poll(Duration::ZERO)? {
+        if !self.keys {
             return Ok(false);
         }
-        if let Event::Key(key) = event::read()?
+        if let Some(Event::Key(key)) = Keyboard::shortcut()?
             && key.kind == KeyEventKind::Press
         {
             self.update(|v| {
@@ -125,7 +90,7 @@ impl ExperimentFrame {
 pub struct ExperimentSession {
     pub frame: ExperimentFrame,
     worker: Option<super::super::progress::RefreshLoop>,
-    _keyboard: Option<Keyboard>,
+    _keyboard: Option<Lease>,
 }
 impl ExperimentSession {
     pub fn start(
@@ -135,7 +100,7 @@ impl ExperimentSession {
         mut redraw: impl FnMut(&ExperimentFrame) -> bool + Send + 'static,
     ) -> io::Result<Self> {
         let keyboard = if terminal && interactive && io::stdin().is_terminal() {
-            Some(Keyboard::acquire()?)
+            Some(Keyboard::Shortcuts.acquire()?)
         } else {
             None
         };
@@ -143,17 +108,21 @@ impl ExperimentSession {
             state: Arc::new(Mutex::new(view)),
             keys: keyboard.is_some(),
             started: Instant::now(),
+            tick_only: false,
         };
         let worker = if terminal {
-            let snapshot = frame.clone();
+            let mut snapshot = frame.clone();
             let mut size = crossterm::terminal::size().ok();
             let mut last = 0;
             Some(super::super::progress::RefreshLoop::start(
                 "silantui-experiment",
                 move || {
-                    let now = snapshot.started.elapsed().as_secs();
+                    let elapsed = snapshot.started.elapsed();
+                    let now = elapsed.as_secs();
                     let current = crossterm::terminal::size().ok();
-                    if snapshot.input().unwrap_or(false) || current != size || now != last {
+                    snapshot.tick_only =
+                        !(snapshot.input().unwrap_or(false) || current != size || now != last);
+                    if !snapshot.tick_only || motion_phase(elapsed).is_some() {
                         size = current;
                         last = now;
                         return redraw(&snapshot);

@@ -12,12 +12,30 @@
 
 int main(int argc, char **argv) {
   CHECK(argc == 3);
-  CHECK(strcmp(silantui_version(), argv[2]) == 0);
   CHECK(silantui_step(NULL, "invalid") < 0 && *silantui_last_error());
   silantui_options o = silantui_defaults();
   o.log_file = argv[1];
   silantui_logger *log = silantui_logger_new(&o);
   CHECK(log);
+  const char *choices[] = {"A", "B"};
+  size_t initial[] = {1, 0}, picked[2];
+  if (strcmp(argv[2], "questions") == 0) {
+    CHECK(silantui_confirm(log, "Proceed?", 0, NULL) == 1);
+    const char *name = silantui_ask(log, "Trial", NULL, NULL);
+    CHECK(name && strcmp(name, "test") == 0);
+    CHECK(silantui_select(log, "Partition", choices, 2, SIZE_MAX, NULL) == 1);
+    CHECK(silantui_multiselect(log, "Outputs", choices, 2, NULL, 0, 1, 2, NULL, picked) == 1);
+    CHECK(picked[0] == 0);
+    silantui_logger_free(log);
+    return 0;
+  }
+  CHECK(strcmp(silantui_version(), argv[2]) == 0);
+  CHECK(silantui_confirm(log, "Run?", -1, NULL) == -1);
+  CHECK(silantui_confirm(log, "Run?", 1, NULL) == 1);
+  CHECK(strcmp(silantui_ask(log, "Name", "sample", NULL), "sample") == 0);
+  CHECK(silantui_select(log, "Split", choices, 2, 1, NULL) == 1);
+  CHECK(silantui_multiselect(log, "Checks", choices, 2, initial, 2, 1, 2, NULL, picked) == 2);
+  CHECK(picked[0] == 0 && picked[1] == 1);
   CHECK(silantui_info(log, "\xff") < 0);
   OK(silantui_set_name(log, "evaluation"));
   OK(silantui_banner(log, "GemBench", "Evaluation", "Offline", NULL));

@@ -11,6 +11,7 @@ use std::{path::PathBuf, time::Duration};
 mod display;
 mod experiment;
 mod logger;
+mod prompt;
 mod terminal;
 
 fn err(e: impl std::fmt::Display) -> PyErr {

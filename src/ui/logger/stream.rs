@@ -1,4 +1,4 @@
-use super::{MUTED, PanelStyle, Surface};
+use super::{LogLayout, MUTED, PanelStyle, Surface};
 use crate::ui::clean;
 use regex::Regex;
 use std::{collections::HashMap, sync::LazyLock};
@@ -13,6 +13,8 @@ pub struct StreamView {
 }
 impl StreamView {
     pub fn render(&self, s: Surface, text: &str, elapsed: f64) -> String {
+        let layout = LogLayout::new(s);
+        let s = layout.inner;
         let paint = |text: &str, key: &str, style: &str| {
             s.paint(text, self.styles.get(key).map_or(style, String::as_str))
         };
@@ -65,13 +67,13 @@ impl StreamView {
             prev = m.end();
         }
         body += &inside(&text[prev..], !stack.is_empty());
-        s.panel(
+        layout.block(&s.panel(
             &body,
             PanelStyle {
                 title: &s.shade(&self.title),
                 subtitle: &paint(&format!("Elapsed: {elapsed:.2}s"), "timer", MUTED),
                 ..PanelStyle::default()
             },
-        )
+        ))
     }
 }

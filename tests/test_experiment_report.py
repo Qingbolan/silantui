@@ -185,3 +185,42 @@ except KeyboardInterrupt:
     finally:
         os.close(master)
         os.close(slave)
+
+
+@pytest.mark.parametrize("width", [32, 65, 72, 120, 204])
+def test_one_margin_for_reports_panels_and_live_tables(width):
+    from silantui.terminal import Panel, Table
+
+    log = logger(width, False, persist=False)
+    margin = 1 if width < 72 else 2
+    right = width - margin
+    log.section("Review")
+    log.info_panel("Plan", "Ready")
+    table = Table(title="Inputs")
+    table.add_column("Split")
+    table.add_column("Rows", justify="right")
+    table.add_row("Train", "42")
+    log.print(table)
+    with log.stream() as stream:
+        stream.update_text("Ready", 0.2)
+    report = log.table("Quality")
+    report.add_column("ID")
+    report.add_column("Name")
+    report.add_row("1", "Train")
+    log.print(report)
+    with log.experiment("Review") as view:
+        view.round("R0", 1, 2)
+        view.details("Cells", ["Status", "Source", "ID"], [("Miss", "Train", "12")])
+    lines = log.console.file.getvalue().splitlines()
+    for line in lines:
+        if not line or "Cells" in line:
+            continue
+        assert len(line) - len(line.lstrip()) == margin, repr(line)
+        assert len(line.rstrip()) == right, repr(line)
+    log.console.file.seek(0)
+    log.console.file.truncate()
+    log.print(Panel(report))
+    body = next(
+        line for line in log.console.file.getvalue().splitlines() if "Train" in line
+    )
+    assert body.strip().startswith("│ 1") and body.strip().endswith("Train │")

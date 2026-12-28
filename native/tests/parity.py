@@ -75,7 +75,7 @@ def compare(expected, actual):
     )
 
 
-def terminal(cpp, path):
+def terminal(program, path, mode):
     import pty
     import select
     import termios
@@ -99,13 +99,25 @@ def terminal(cpp, path):
     try:
         termios.tcsetwinsize(slave, (25, 100))
         with subprocess.Popen(
-            [cpp, path, "live"],
-            stdin=subprocess.PIPE,
+            [program, path, mode],
+            stdin=slave if mode == "questions" else subprocess.PIPE,
             stdout=slave,
             env=env,
             start_new_session=True,
         ) as proc:
             try:
+                if mode == "questions":
+                    for label, keys in (
+                        (b"Proceed?", b"y"),
+                        (b"Trial", b"test\r"),
+                        (b"Partition", b"\x1b[B\r"),
+                        (b"Outputs", b" \r"),
+                    ):
+                        until(label)
+                        os.write(master, keys)
+                    until(b"1 selected")
+                    assert proc.wait(timeout=4) == 0
+                    return
                 data = until(b"400 / 400")
                 assert b"Activity" in data and b"Halfway" in data and b"\x1b[" in data
                 termios.tcsetwinsize(slave, (6, 31))
@@ -153,7 +165,11 @@ def test(root, c, cpp):
     assert ModernLogger.resume(pylog).resume_progress() is None
     live = root / "workers.log"
     if os.name == "posix":
-        terminal(cpp, live)
+        terminal(cpp, live, "live")
+        for program in (c, cpp):
+            terminal(
+                program, root / (Path(program).stem + "-questions.log"), "questions"
+            )
     else:
         output = subprocess.check_output([cpp, live, "live"], input=b"\n")
         assert b"400 / 400" in output and output.count(b"Halfway") == 2

@@ -41,9 +41,22 @@ C status calls return 0 on success and -1 on failure. Constructors return NULL o
 
 Use one active progress display, experiment or stream per logger. Show parallel jobs with one grouped task. Its total must equal the sum of group sizes. One completed item advances both its group and the overall task. The group value adds a measurement such as tokens, bytes or records. See [concurrent workers](../native/tests/job.cpp) and the [C lifecycle](../native/tests/job.c).
 
+## Interactive questions
+
+SDK 1.5.0 includes [live questions](LOGGER.md#interactive-questions). Rebuild both the headers and library together. C++ returns labels and throws on cancellation or missing input.
+
+```cpp
+auto name = log.ask("Run name", "baseline");
+auto split = log.select("Split", {"Validation", "Holdout"}, "Validation");
+auto checks = log.multiselect("Checks", {"Missing", "Range"}, std::vector<std::string>{"Range"});
+bool start = log.confirm("Run checks?", false, name + " / " + split);
+```
+
+C uses zero-based indices. The string from `silantui_ask` follows the string getter lifetime. Pass a buffer of at least one index per option to `silantui_multiselect`. It returns the number written. Check `SIZE_MAX` for selection errors, NULL for text errors and a negative result for confirmation errors before acting on a response. See [the C consumer](../native/tests/job.c) for all four calls.
+
 ## Live experiments
 
-Use the [1.4.0 SDK](../README.md#native-sdk) or later. Both examples take an existing logger and receive events directly from the running job. See [display rules and controls](LOGGER.md#live-experiments).
+Use the [1.5.0 SDK](../README.md#native-sdk) or later. Both examples take an existing logger and receive events directly from the running job. See [display rules and controls](LOGGER.md#live-experiments).
 
 ```cpp
 #include <silantui/silantui.hpp>

@@ -103,7 +103,7 @@ fn render(v: &Bound<'_, PyAny>, s: Surface, markup: bool) -> PyResult<String> {
         });
     }
     if let Ok(table) = v.extract::<PyRef<Table>>() {
-        return Ok(table.0.render(s));
+        return Ok(table.0.render_in(LogLayout::content(s)));
     }
     if v.hasattr("__terminal__")? {
         return v
@@ -167,7 +167,6 @@ impl Table {
     fn new(title: Option<&str>, kwargs: Option<&Bound<'_, PyDict>>) -> PyResult<Self> {
         let mut t = LogTable::new(title.unwrap_or_default());
         t.show_header = option(kwargs, "show_header", true)?;
-        t.expand = option(kwargs, "expand", false)?;
         t.header_style = option(kwargs, "header_style", t.header_style)?;
         if let Some(kw) = kwargs {
             if let Some(v) = kw.get_item("box")? {
@@ -181,6 +180,7 @@ impl Table {
                 }
             }
         }
+        t.expand = option(kwargs, "expand", t.framed)?;
         Ok(Self(t))
     }
     #[staticmethod]
@@ -188,6 +188,7 @@ impl Table {
     fn grid(kwargs: Option<&Bound<'_, PyDict>>) -> PyResult<Self> {
         let mut table = Self::new(None, kwargs)?;
         table.0.framed = false;
+        table.0.expand = option(kwargs, "expand", false)?;
         table.0.show_header = false;
         Ok(table)
     }
@@ -303,17 +304,29 @@ impl Console {
         py: Python<'_>,
         args: &Bound<'_, PyTuple>,
         kwargs: Option<&Bound<'_, PyDict>>,
+        logger: bool,
     ) -> PyResult<String> {
-        let s = self.surface(py)?;
+        let surface = self.surface(py)?;
+        let layout = if logger {
+            LogLayout::new(surface)
+        } else {
+            LogLayout::content(surface)
+        };
+        let s = layout.inner;
         let sep = option(kwargs, "sep", " ".to_string())?;
         let end = option(kwargs, "end", "\n".to_string())?;
         let style = option(kwargs, "style", String::new())?;
         let markup = option(kwargs, "markup", true)?;
         let parts = args
             .iter()
-            .map(|v| render(&v, s, markup))
+            .map(|v| {
+                if !logger && let Ok(t) = v.extract::<PyRef<Table>>() {
+                    return Ok(t.0.render(s));
+                }
+                render(&v, s, markup)
+            })
             .collect::<PyResult<Vec<_>>>()?;
-        Ok(s.paint(&parts.join(&sep), &style) + &end)
+        Ok(layout.block(&s.paint(&parts.join(&sep), &style)) + &end)
     }
 
     pub fn surface(&self, py: Python<'_>) -> PyResult<Surface> {
@@ -427,7 +440,7 @@ impl Console {
         args: &Bound<'_, PyTuple>,
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
-        self.emit(py, &self.format(py, args, kwargs)?)
+        self.emit(py, &self.format(py, args, kwargs, false)?)
     }
     #[pyo3(signature=(title="",style=EDGE,align="center"))]
     fn rule(&self, py: Python<'_>, title: &str, style: &str, align: &str) -> PyResult<()> {

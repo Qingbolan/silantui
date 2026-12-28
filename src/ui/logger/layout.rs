@@ -25,6 +25,11 @@ impl LogLayout {
         }
     }
 
+    /// A parent container has already reserved the outside columns.
+    pub fn content(inner: Surface) -> Self {
+        Self { inner, inset: 0 }
+    }
+
     pub(super) fn panel_content(mut self) -> Self {
         let inset = PanelStyle::default().content_inset(self.inner.width);
         self.inset += inset;
@@ -51,11 +56,17 @@ impl LogLayout {
     }
 
     pub(super) fn heading_text(self, title: &str) -> String {
+        self.live_heading(title, None)
+    }
+
+    pub(super) fn live_heading(self, title: &str, phase: Option<usize>) -> String {
         let s = self.inner;
         let mut row = s.paint(&clip(title, s.width), "bold");
         let space = s.width.saturating_sub(cells(&row) + 2);
         if space > 2 {
-            row += &s.paint(&format!("  {}", "─".repeat(space)), EDGE)
+            row += "  ";
+            row += &s.activity_rule(space - 1, phase);
+            row += &s.paint("╴", EDGE)
         }
         self.block(&row)
     }
@@ -99,7 +110,7 @@ impl LogLayout {
         let mut band = s.paint(&format!(" {text} "), "bold #b5f1e2 on #15313a");
         let rest = s.width - tab_cols;
         if rest > 0 {
-            band += &s.paint(&format!(" {}", "─".repeat(rest)), EDGE);
+            band += &s.paint(&format!(" {}╴", "─".repeat(rest - 1)), EDGE);
         }
         self.block(&band)
     }
@@ -123,7 +134,12 @@ impl LogLayout {
                 rows.push(s.wrap(&text))
             }
         }
-        rows.push(s.paint(&"─".repeat(s.width), EDGE));
+        let rule = if s.width >= 2 {
+            format!("╶{}╴", "─".repeat(s.width - 2))
+        } else {
+            "─".repeat(s.width)
+        };
+        rows.push(s.paint(&rule, EDGE));
         self.block(&rows.join("\n"))
     }
 
@@ -168,7 +184,46 @@ impl LogLayout {
         self.block(&format!("{prefix}{content}"))
     }
 }
+/// One moving highlight for a live heading or a question awaiting input.
+/// The elapsed clock belongs to the session. Key presses never restart it.
+pub(super) fn motion_phase(elapsed: std::time::Duration) -> Option<usize> {
+    if std::env::var_os("NO_COLOR").is_some()
+        || std::env::var_os("SILANTUI_MOTION").is_some_and(|v| v == "off")
+    {
+        return None;
+    }
+    Some((elapsed.as_millis() / 100) as usize)
+}
+
 impl Surface {
+    pub(super) fn activity_rule(self, width: usize, phase: Option<usize>) -> String {
+        let Some(phase) = phase.filter(|_| self.color && width >= 8) else {
+            return self.paint(&"─".repeat(width), EDGE);
+        };
+        // Reflect at the ends so the highlight stays visible throughout a wait.
+        let period = width.clamp(18, 48);
+        let t = phase % (period * 2);
+        let center = t.min(2 * period - t) * (width - 1) / period;
+        let mut row = String::new();
+        let mut start = 0;
+        for (limit, style, stroke) in [
+            (center.saturating_sub(6), EDGE, "─"),
+            (center.saturating_sub(3), "#446e79", "─"),
+            (center.saturating_sub(1), "#55a3a4", "━"),
+            (center + 2, "#85e2c8", "━"),
+            (center + 4, "#55a3a4", "━"),
+            (center + 7, "#446e79", "─"),
+            (width, EDGE, "─"),
+        ] {
+            let end = limit.min(width);
+            if end > start {
+                row += &self.paint(&stroke.repeat(end - start), style);
+                start = end;
+            }
+        }
+        row
+    }
+
     pub fn wrap(self, text: &str) -> String {
         let opts = textwrap::Options::new(self.width.max(1))
             .wrap_algorithm(textwrap::WrapAlgorithm::FirstFit);

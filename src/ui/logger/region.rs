@@ -7,6 +7,8 @@ use std::collections::VecDeque;
 pub struct LiveRegion {
     pub(super) step: Option<RunningStep>,
     frame: String,
+    prompt: Option<Box<LiveRegion>>,
+    prompt_row: usize,
     activity: VecDeque<String>,
     capacity: usize,
     size: Option<(usize, usize)>,
@@ -39,15 +41,16 @@ impl LiveRegion {
             .map_or(!self.frame.is_empty(), |step| step.viewing)
     }
     pub(super) fn view_height(&mut self, s: Surface, height: usize) -> usize {
+        height.saturating_sub(self.view_offset(s, height)).max(1)
+    }
+    pub(super) fn view_offset(&mut self, s: Surface, height: usize) -> usize {
         let Some(step) = self.step.as_mut().filter(|step| step.live) else {
-            return height;
+            return 0;
         };
         step.surface = s;
         step.height = height.max(1);
         let header = LogLayout::new(s).step_line(step.number, &step.title, StepStatus::Running);
-        height
-            .saturating_sub(header.lines().count() + step.body.lines().count())
-            .max(1)
+        header.lines().count() + step.body.lines().count()
     }
     // Keep the header in the same diff as the live body. Long completed
     // views scroll into history rather than growing a per-action transcript.
@@ -78,7 +81,96 @@ impl LiveRegion {
         }
         self.redraw(frame, capacity, changed)
     }
+    // Keep the live model hot while a foreground dialog owns the visible rows.
+    pub(super) fn show_prompt(
+        &mut self,
+        s: Surface,
+        height: usize,
+        draw: impl FnOnce(usize) -> String,
+    ) -> String {
+        let mut header = self
+            .frame
+            .lines()
+            .next()
+            .filter(|_| height >= 8)
+            .map(|line| super::clip(line, s.width) + if height >= 10 { "\n\n" } else { "\n" })
+            .unwrap_or_default();
+        self.prompt_row = header.matches('\n').count();
+        let room = height.saturating_sub(self.prompt_row);
+        header += &draw(room);
+        let prefix = if self.prompt.is_none() {
+            self.erase() + "\x1b[?25l\x1b[?2004h"
+        } else {
+            String::new()
+        };
+        prefix
+            + &self
+                .prompt
+                .get_or_insert_with(Default::default)
+                .resize(s.width, height, header, 0)
+    }
+    // Idle ticks replace only the title. Keep the editor, rows and validation
+    // message as rendered, even on long input lines and large option lists.
+    pub(super) fn tick_prompt(
+        &mut self,
+        s: Surface,
+        height: usize,
+        header: impl FnOnce(usize) -> Option<String>,
+    ) -> String {
+        let Some(front) = self.prompt.as_mut() else {
+            return String::new();
+        };
+        if !s.color || front.size != Some((s.width, height)) {
+            return String::new();
+        }
+        let Some(line) = header(height.saturating_sub(self.prompt_row)) else {
+            return String::new();
+        };
+        let line = LogLayout::new(s).block(&line);
+        front.update_line(self.prompt_row, &line)
+    }
+
+    pub(super) fn tick_view(&mut self, row: usize, line: &str) -> String {
+        if self.prompt.is_some() || !self.is_active() {
+            return String::new();
+        }
+        self.update_line(row, line)
+    }
+
+    fn update_line(&mut self, row: usize, line: &str) -> String {
+        let offset = self
+            .frame
+            .split_inclusive('\n')
+            .take(row)
+            .map(str::len)
+            .sum::<usize>();
+        let Some(old) = self.frame[offset..].lines().next() else {
+            return String::new();
+        };
+        if old == line {
+            return String::new();
+        }
+        let bottom = self.frame[offset..].matches('\n').count() + self.activity.len();
+        self.frame.replace_range(offset..offset + old.len(), line);
+        if bottom == 0 {
+            format!("\r{line}\x1b[K")
+        } else {
+            format!("\r\x1b[{bottom}A{line}\x1b[K\r\x1b[{bottom}B")
+        }
+    }
+
+    pub(super) fn close_prompt(&mut self, receipt: &str) -> String {
+        let Some(front) = self.prompt.take() else {
+            return String::new();
+        };
+        let mut out = front.erase() + "\x1b[?2004l\x1b[?25h";
+        out += &self.output();
+        out + &self.insert(receipt)
+    }
     fn erase(&self) -> String {
+        if let Some(front) = &self.prompt {
+            return front.erase();
+        }
         let mut n = self.frame.matches('\n').count() + self.activity.len();
         if let Some((_, height)) = self.size {
             n = n.min(height.saturating_sub(1));
@@ -92,6 +184,9 @@ impl LiveRegion {
         }
     }
     fn output(&self) -> String {
+        if let Some(front) = &self.prompt {
+            return front.output();
+        }
         let mut value = self.frame.clone();
         for line in &self.activity {
             value.push('\n');
@@ -131,9 +226,15 @@ impl LiveRegion {
         if !resized && self.frame == frame && self.capacity == capacity {
             return String::new();
         }
+        if self.prompt.is_some() && self.activity.len() <= capacity && !self.frame.is_empty() {
+            self.frame = frame;
+            self.capacity = capacity;
+            return String::new();
+        }
         // With fixed geometry, replace only changed rows. This keeps the activity
         // tail and completed groups still on slower terminals and over SSH.
-        if !resized
+        if self.prompt.is_none()
+            && !resized
             && (capacity > 0 || (self.size.is_some() && self.frame.contains('\n')))
             && self.capacity == capacity
             && self.frame.lines().count() == frame.lines().count()
@@ -205,9 +306,12 @@ impl LiveRegion {
         self.drain(&mut out);
         self.frame.clear();
         self.size = None;
-        out
+        out + &self.output()
     }
     pub fn insert(&mut self, record: &str) -> String {
+        if let Some(front) = &mut self.prompt {
+            return front.insert(record);
+        }
         if self.frame.is_empty() {
             return record.into();
         }

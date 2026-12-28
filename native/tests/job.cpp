@@ -28,6 +28,13 @@ int main(int argc, char **argv) {
   auto opt = defaults();
   opt.log_file = argv[1];
   ModernLogger log("evaluation", opt);
+  if (std::string(argv[2]) == "questions") {
+    CHECK(log.confirm("Proceed?", false));
+    CHECK(log.ask("Trial") == "test");
+    CHECK(log.select("Partition", {"A", "B"}) == "B");
+    CHECK(log.multiselect("Outputs", {"A", "B"}) == std::vector<std::string>{"A"});
+    return 0;
+  }
   if (std::string(argv[2]) == "live") {
     ProgressGroups g("Encode", {{"A", 200}, {"B", 200}});
     auto p = log.progress(400, g);
@@ -50,6 +57,11 @@ int main(int argc, char **argv) {
     return 0;
   }
   CHECK(version() == argv[2]);
+  CHECK(!log.confirm("Run?", false));
+  CHECK(log.ask("Name", "sample") == "sample");
+  CHECK(log.select("Split", {"A", "B"}, "B") == "B");
+  const std::vector<std::string> checks = {"A", "B"};
+  CHECK(log.multiselect("Checks", checks, checks) == checks);
   log.banner("GemBench", "Evaluation", "Offline");
   log.metadata({{"Workers", "2"}, {"Model", "MiniLM"}});
   log.chapter("Evaluation");

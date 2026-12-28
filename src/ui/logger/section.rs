@@ -32,6 +32,8 @@ impl SectionGraphics {
 }
 
 const CELL: usize = 16;
+// Box drawing strokes (│, ╶, ╴) run through the middle of the edge cells.
+const HALF: usize = CELL / 2;
 const HEIGHT: usize = 2 * CELL;
 const TOP: f32 = 1.5;
 const BASE: f32 = HEIGHT as f32 - TOP;
@@ -57,7 +59,7 @@ impl Plate {
 
     fn distance(&self, x: f32, y: f32) -> f32 {
         if x < self.shoulder {
-            let u = TOP + RADIUS - x;
+            let u = HALF as f32 + RADIUS - x;
             let v = TOP + RADIUS - y.min(HEIGHT as f32 - y);
             return u.max(0.).hypot(v.max(0.)) + u.max(v).min(0.) - RADIUS;
         }
@@ -98,6 +100,8 @@ impl Plate {
 }
 
 fn raster(width: usize, tab_width: usize) -> Vec<u8> {
+    let end = width - HALF;
+    let tab_width = tab_width.min(end);
     let plate = Plate::new(tab_width);
     let mut pixels = Vec::with_capacity(width * HEIGHT * 4);
     for row in 0..HEIGHT {
@@ -105,7 +109,8 @@ fn raster(width: usize, tab_width: usize) -> Vec<u8> {
             pixels.extend(plate.pixel(col as f32 + 0.5, row as f32 + 0.5));
         }
         let rule = plate.pixel(tab_width as f32 + 0.5, row as f32 + 0.5);
-        pixels.extend(rule.into_iter().cycle().take(4 * (width - tab_width)));
+        pixels.extend(rule.into_iter().cycle().take(4 * (end - tab_width)));
+        pixels.extend([0; 4 * HALF]);
     }
     pixels
 }

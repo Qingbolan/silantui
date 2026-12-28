@@ -39,6 +39,20 @@ impl Output {
             .lock()
             .map_err(|_| io::Error::other("Console unavailable"))
     }
+    pub fn prompt(&self, question: silantui::Question) -> io::Result<silantui::Answer> {
+        let terminal = self.lock()?.terminal;
+        question.run(
+            terminal,
+            |frame| {
+                let mut console = self.lock()?;
+                let height = console.resize();
+                let surface = console.log.surface();
+                let text = frame.draw(&mut console.region, surface, height);
+                console.write(&text)
+            },
+            silantui::Question::poll,
+        )
+    }
     pub fn render(&self, f: impl FnOnce(&mut Core) -> io::Result<()>) -> io::Result<()> {
         let mut c = self.lock()?;
         c.resize();

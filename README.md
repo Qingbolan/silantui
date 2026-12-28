@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Live progress and readable logs for Python, Rust, C and C++.</strong><br>
-  See what finished, what is running and what comes next.
+  Track a run, ask for a decision and continue in the same terminal.
 </p>
 
 <p align="center">
@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
+  <a href="#interactive-questions">Questions</a> ·
   <a href="#numbered-headings">Headings</a> ·
   <a href="#live-experiments">Live experiments</a> ·
   <a href="#parallel-jobs">Parallel jobs</a> ·
@@ -26,17 +27,14 @@
   <a href="docs/LOGGER.md">Logger reference</a>
 </p>
 
-![A rounded chapter tab above numbered sections, a running comparison and six expandable tables](assets/readme/actions.gif)
+![An evaluation asks for a run name, a data split, two checks and confirmation, then reports the findings](assets/readme/questions.gif)
 
 <p align="center">
-  <sub>Release validation · 300 sample records · 6 tables · 3 rounds · Kitty graphics</sub><br>
-  <a href="examples/live_steps.py">Run the demo</a> ·
-  <a href="assets/readme/actions-expanded.png">Inspect a frame</a> ·
-  <a href="#numbered-headings">Chapter styling</a> ·
-  <a href="docs/LOGGER.md#live-steps">Step lifecycle</a>
+  <sub>New in 1.5 · Interactive questions inside a live step · Rust renderer</sub><br>
+  <a href="examples/questions.py">Run the demo</a> ·
+  <a href="assets/readme/questions.png">Inspect a frame</a> ·
+  <a href="#interactive-questions">Keyboard controls</a>
 </p>
-
-After the second round, 14 records are missing. Expand the table to see where they went. Five invoices and nine payments still need a key. The last round resolves all 14 while the completed load step stays visible.
 
 - **Python** — Import a subclassable `ModernLogger`. PyO3 connects it to the Rust renderer. Wheels have zero Python runtime dependencies.
 - **C and C++** — Link a prebuilt native SDK with CMake. Share group counters, transcripts and checkpoints with Python.
@@ -47,10 +45,10 @@ After the second round, 14 records are missing. Expand the table to see where th
 
 ### Python
 
-Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.4.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
+Install [SilanTUI on PyPI](https://pypi.org/project/silantui/1.5.0/) in your project environment. Wheels for CPython 3.8+ cover Linux and macOS (x86-64 and Arm64) and Windows (x86-64). The wheels include the Rust renderer.
 
 ```sh
-python -m pip install silantui==1.4.0
+python -m pip install silantui==1.5.0
 ```
 
 For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use the tagged crate](#rust).
@@ -61,20 +59,20 @@ For C11 or C++17, [download the native SDK](#native-sdk). Rust projects can [use
 Pip can also select a wheel directly from the GitHub release.
 
 ```sh
-python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.4.0 silantui==1.4.0
+python -m pip install --no-index --find-links https://github.com/Qingbolan/silantui/releases/expanded_assets/v1.5.0 silantui==1.5.0
 ```
 
 Download a compatible wheel from [Releases](https://github.com/Qingbolan/silantui/releases) or use the GitHub CLI to let pip select it locally.
 
 ```sh
-gh release download v1.4.0 -R Qingbolan/silantui -p '*.whl' -D wheels
-python -m pip install --no-index --find-links wheels silantui==1.4.0
+gh release download v1.5.0 -R Qingbolan/silantui -p '*.whl' -D wheels
+python -m pip install --no-index --find-links wheels silantui==1.5.0
 ```
 
 With Git and stable Rust installed, build the tagged source directly.
 
 ```sh
-python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.4.0"
+python -m pip install "silantui @ git+https://github.com/Qingbolan/silantui.git@v1.5.0"
 ```
 
 </details>
@@ -112,6 +110,41 @@ Use `log.step("Read records")` for a one-time marker. Use `with log.action(...)`
 
 Try the [complete Python example](examples/benchmark.py) or [subclass the logger](examples/ci_check.py) to give a build its own reporting methods. The [GEM-Bench contract test](tests/test_bindings.py) covers all 19 original logger methods.
 
+## Interactive questions
+
+Pause before an expensive run, choose the data to process and confirm the plan. Each call waits for one answer. Other workers can keep running. When the dialog closes, the latest progress or experiment view returns with its keyboard controls.
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger("evaluation", persist=False)
+with log.action("Review inputs"):
+    name = log.ask("Run name", default="baseline")
+    split = log.select("Split", ["Validation", "Holdout"], default="Validation")
+    checks = log.multiselect(
+        "Which checks should run?",
+        ["Missing values", "Duplicate rows", "Long labels"],
+        default=["Missing values"], min_selected=1, max_selected=2,
+    )
+    start = log.confirm("Start evaluation?", default=False,
+                        hint=f"{name}  /  {split}  /  {len(checks)} checks")
+if start:
+    log.step("Run checks")
+```
+
+| Question | Keyboard | Python returns |
+| --- | --- | --- |
+| `ask` | Edit a line, then press Enter | Text |
+| `select` | ↑ ↓ to move, Enter to select | One label |
+| `multiselect` | Space to toggle, Enter to submit | Labels in display order |
+| `confirm` | Y or N, or use arrows and Enter | A boolean |
+
+**In CI**, redirected input or output uses the explicit default immediately. Without one, Python raises `EOFError`. Esc or Ctrl+C raises `KeyboardInterrupt`. Answers are visible on screen and stay out of saved transcripts and checkpoints.
+
+Dialogs, tables and progress bars share the same outer edges as the terminal resizes. A moving highlight marks the active question or experiment. Set `SILANTUI_MOTION=off` to stop the highlight.
+
+[Python reference](docs/LOGGER.md#interactive-questions) · [C and C++](docs/NATIVE.md#interactive-questions) · [Rust questions](src/ui/logger/prompt.rs)
+
 ## Numbered headings
 
 Start a chapter when the job enters a new phase. Use sections for subjects and subsections for related actions. SilanTUI 1.4 numbers all three levels as you go.
@@ -136,6 +169,19 @@ In Ghostty and Kitty, a rounded chapter tab slopes into a thin rule. Its outer e
 Each heading restarts steps at **01**. Jobs that only call `section()` keep their unnumbered tabs. [Resume a run](docs/LOGGER.md#numbered-headings) to recover its heading path and current step.
 
 ## Live experiments
+
+![A rounded chapter tab above numbered sections, a running comparison and six expandable tables](assets/readme/actions.gif)
+
+<p align="center">
+  <sub>Release validation · 300 sample records · 6 tables · 3 rounds · Kitty graphics</sub><br>
+  <a href="examples/live_steps.py">Run the demo</a> ·
+  <a href="assets/readme/actions-expanded.png">Inspect a frame</a> ·
+  <a href="#interactive-questions">Questions</a> ·
+  <a href="#numbered-headings">Chapter styling</a> ·
+  <a href="docs/LOGGER.md#live-steps">Step lifecycle</a>
+</p>
+
+After the second round, 14 records are missing. Expand the table to see where they went. Five invoices and nine payments still need a key. The last round resolves all 14 while the completed load step stays visible.
 
 At round two, 132 of 174 cells match the published values. Which 42 still need attention? The table keeps the previous rounds in sight while the detail view shows the first five exceptions.
 
@@ -238,11 +284,11 @@ For disposable CI jobs use `persist=False`. An error message leaves the process 
 
 Use the same Rust renderer from C11 or C++17. The SDK includes both headers, a shared library, a static library and a relocatable CMake package. Applications using the SDK run without Python or a Rust toolchain.
 
-| Download 1.4.0 | x86-64 | Arm64 |
+| Download 1.5.0 | x86-64 | Arm64 |
 | --- | --- | --- |
-| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.4.0/silantui-native-1.4.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.4.0/silantui-native-1.4.0-linux-arm64.zip) |
-| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.4.0/silantui-native-1.4.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.4.0/silantui-native-1.4.0-macos-arm64.zip) |
-| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.4.0/silantui-native-1.4.0-windows-x86_64.zip) | — |
+| Linux (glibc) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.5.0/silantui-native-1.5.0-linux-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.5.0/silantui-native-1.5.0-linux-arm64.zip) |
+| macOS | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.5.0/silantui-native-1.5.0-macos-x86_64.zip) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.5.0/silantui-native-1.5.0-macos-arm64.zip) |
+| Windows (MSVC) | [SDK](https://github.com/Qingbolan/silantui/releases/download/v1.5.0/silantui-native-1.5.0-windows-x86_64.zip) | — |
 
 The Linux shared libraries require glibc 2.39 or newer. On older distributions, [build the SDK locally](docs/NATIVE.md#build-and-verify-locally). Python wheels use their own manylinux compatibility tags.
 
@@ -251,7 +297,7 @@ Extract the ZIP into `sdk/` beside your `CMakeLists.txt`. This example links the
 ```cmake
 cmake_minimum_required(VERSION 3.18)
 project(batch LANGUAGES CXX)
-find_package(SilanTUI 1.4 CONFIG REQUIRED)
+find_package(SilanTUI 1.5 CONFIG REQUIRED)
 add_executable(batch main.cpp)
 target_compile_features(batch PRIVATE cxx_std_17)
 target_link_libraries(batch PRIVATE SilanTUI::static)
@@ -321,7 +367,7 @@ See the [API mapping and recovery guide](docs/NATIVE.md), [C header](native/incl
 
 ## Rust
 
-Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.4.0`. The standalone binary runs without Python.
+Add the tagged crate with `cargo add silantui --git https://github.com/Qingbolan/silantui.git --tag v1.5.0`. The standalone binary runs without Python.
 
 ```rust
 use silantui::{Level, ModernLogger};

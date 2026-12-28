@@ -110,7 +110,8 @@ fn column(name: &str, right: bool) -> Column {
 }
 
 impl Comparison {
-    fn render(&self, s: Surface, limit: usize) -> Vec<String> {
+    fn render(&self, layout: LogLayout, limit: usize) -> Vec<String> {
+        let s = layout.inner;
         let Some(current) = self.rounds.last() else {
             return vec![];
         };
@@ -119,10 +120,10 @@ impl Comparison {
         }
         if limit == 1 || s.width < 22 {
             let line = format!("{}   {}/{}", current.name, current.correct, current.total);
-            return vec![LogLayout::new(s).block(&clip(&line, LogLayout::new(s).inner.width))];
+            return vec![layout.block(&clip(&line, s.width))];
         }
-        let width = LogLayout::new(s).inner.width;
-        let mut table = LogTable::compact();
+        let width = s.width;
+        let mut table = LogTable::experiment();
         table.columns = vec![column("Round", false), column("Correct", true)];
         let change = width >= 28;
         if change {
@@ -142,7 +143,7 @@ impl Comparison {
         let accuracy = room >= 11;
         let show_bar = room >= 23 && s.color;
         if accuracy {
-            table.columns.push(column("Accuracy", false));
+            table.columns.push(column("Accuracy", true));
         }
         let start = self.rounds.len().saturating_sub(limit - 1);
         for (index, r) in self.rounds.iter().enumerate().skip(start) {
@@ -204,7 +205,7 @@ impl Comparison {
             table.rows.push(row);
         }
         table
-            .render(s)
+            .render_in(layout)
             .lines()
             .map(str::trim_end)
             .map(String::from)
@@ -234,12 +235,18 @@ impl Details {
         if rows == 0 { 1 } else { 2 + rows }
     }
 
-    fn render(&self, s: Surface, limit: usize, view: &ExperimentView, keys: bool) -> Vec<String> {
+    fn render(
+        &self,
+        layout: LogLayout,
+        limit: usize,
+        view: &ExperimentView,
+        keys: bool,
+    ) -> Vec<String> {
         if limit == 0 {
             return vec![];
         }
-        let layout = LogLayout::new(s);
-        let width = layout.inner.width;
+        let s = layout.inner;
+        let width = s.width;
         let n = self.rows.len();
         if n == 0 {
             let title = format!("{}   {}", self.title, s.paint("None remaining", "success"));
@@ -289,7 +296,7 @@ impl Details {
         if count == 0 {
             return lines;
         }
-        let mut t = LogTable::compact();
+        let mut t = LogTable::experiment();
         let mut used = 0;
         for (i, name) in self.columns.iter().enumerate() {
             let natural = self.rows[start..end]
@@ -307,6 +314,9 @@ impl Details {
             }
             t.columns.push(c);
         }
+        if t.columns.len() > 1 {
+            t.columns.last_mut().unwrap().justify = "right".into();
+        }
         for row in &self.rows[start..end] {
             let mut values = row[..t.columns.len()].to_vec();
             let tag = &values[0];
@@ -318,7 +328,12 @@ impl Details {
             values[0] = s.paint(tag, style);
             t.rows.push(values);
         }
-        lines.extend(t.render(s).lines().map(str::trim_end).map(String::from));
+        lines.extend(
+            t.render_in(layout)
+                .lines()
+                .map(str::trim_end)
+                .map(String::from),
+        );
         lines
     }
 }
@@ -469,11 +484,11 @@ impl ExperimentView {
         }
     }
     pub fn render(&self, s: Surface, height: usize, keys: bool) -> String {
-        self.render_with_title(s, height, keys, &self.title)
+        self.render_with_title(s, height, keys, LogLayout::new(s).heading_text(&self.title))
     }
-    fn render_with_title(&self, s: Surface, height: usize, keys: bool, title: &str) -> String {
+    fn render_with_title(&self, s: Surface, height: usize, keys: bool, title: String) -> String {
         let layout = LogLayout::new(s);
-        let mut lines = vec![layout.heading_text(title)];
+        let mut lines = vec![title];
         if !self.metrics.is_empty() {
             lines.extend(metrics(layout, &self.metrics).lines().map(String::from));
         }
@@ -483,7 +498,7 @@ impl ExperimentView {
         } else {
             0
         };
-        lines.extend(self.comparison.render(s, available - reserve));
+        lines.extend(self.comparison.render(layout, available - reserve));
         // Allocate separators only from spare rows. Expanding a long table
         // must preserve its page capacity, even on a very short terminal.
         let details_height = self
@@ -499,7 +514,7 @@ impl ExperimentView {
             if spare > 1 && has_body {
                 lines.push(String::new());
             }
-            lines.extend(details.render(s, height.saturating_sub(lines.len()), self, keys));
+            lines.extend(details.render(layout, height.saturating_sub(lines.len()), self, keys));
         }
         lines.truncate(height);
         lines.join("\n")

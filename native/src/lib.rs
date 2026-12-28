@@ -3,6 +3,7 @@
 mod experiment;
 mod output;
 mod progress;
+mod prompt;
 mod report;
 use output::Output;
 use silantui::{Level, LogFile, ModernLogger};
@@ -252,7 +253,9 @@ message!(silantui_gradient_text, gradient_text);
 extern "C" fn silantui_print(p: Logger, message: Str) -> i32 {
     call(|| {
         let msg = text(message)?;
-        Ok(get(p)?.render(|l| l.print(&l.surface().markup(msg)))?)
+        Ok(get(p)?.render(|l| {
+            l.print(&silantui::LogLayout::new(l.surface()).block(&l.surface().markup(msg)))
+        })?)
     })
 }
 #[unsafe(no_mangle)]

@@ -9,9 +9,11 @@ use std::{
 mod experiment;
 mod file;
 mod groups;
+mod keyboard;
 mod layout;
 mod outline;
 mod progress;
+mod prompt;
 mod region;
 mod section;
 mod step;
@@ -24,6 +26,7 @@ pub use file::*;
 pub use groups::*;
 pub use layout::*;
 pub use progress::*;
+pub use prompt::*;
 pub use region::*;
 pub use section::SectionGraphics;
 pub use step::*;
@@ -284,7 +287,7 @@ impl<W: Write> ModernLogger<W> {
         LogTable::report(title)
     }
     pub fn print_table(&mut self, table: &LogTable) -> io::Result<()> {
-        self.print(&table.render(self.surface()))
+        self.print(&table.render_in(LogLayout::new(self.surface())))
     }
     pub fn file_saved(&mut self, path: &Path, name: Option<&str>) -> io::Result<()> {
         let label = name.map(|n| format!("({}) ", clean(n))).unwrap_or_default();

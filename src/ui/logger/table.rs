@@ -26,7 +26,7 @@ impl LogTable {
             columns: vec![],
             rows: vec![],
             show_header: true,
-            expand: false,
+            expand: true,
             framed: true,
             padding: 1,
             report: false,
@@ -38,15 +38,13 @@ impl LogTable {
         Self {
             report: true,
             framed: false,
-            expand: true,
             padding: 3,
             header_style: MUTED.into(),
             ..Self::new(title)
         }
     }
-    pub(super) fn compact() -> Self {
+    pub(super) fn experiment() -> Self {
         Self {
-            expand: false,
             literal_headers: true,
             ..Self::report("")
         }
@@ -63,19 +61,25 @@ impl LogTable {
         self
     }
     pub fn render(&self, s: Surface) -> String {
-        if self.report {
-            let layout = LogLayout::new(s);
-            let mut lines = vec![];
-            if !self.title.is_empty() {
-                lines.push(layout.heading(&self.title));
-                if !self.columns.is_empty() {
-                    lines.push(String::new());
-                }
+        let layout = if self.report {
+            LogLayout::new(s)
+        } else {
+            LogLayout::content(s)
+        };
+        self.render_in(layout)
+    }
+    pub fn render_in(&self, layout: LogLayout) -> String {
+        let mut lines = vec![];
+        if self.report && !self.title.is_empty() {
+            let heading = layout.heading(&self.title);
+            if self.columns.is_empty() {
+                return heading;
             }
-            lines.push(layout.block(&self.grid(layout.inner)));
-            return lines.join("\n");
+            lines.push(heading);
+            lines.push(String::new());
         }
-        self.grid(s)
+        lines.push(layout.block(&self.grid(layout.inner)));
+        lines.join("\n")
     }
     fn grid(&self, s: Surface) -> String {
         let n = self.columns.len();
@@ -144,7 +148,7 @@ impl LogTable {
             0
         };
         let free = target.saturating_sub(used);
-        if self.report {
+        if self.report || self.expand {
             for (i, width) in widths.iter_mut().enumerate() {
                 *width += free / n + usize::from(i < free % n);
             }
@@ -180,6 +184,8 @@ impl LogTable {
                     let left = match col.justify.as_str() {
                         "right" => pad,
                         "center" => pad / 2,
+                        "" if self.report && n > 1 && i == 0 => 0,
+                        "" if self.report && self.expand && n > 1 && i == n - 1 => pad,
                         "" if numeric[i] => pad,
                         _ => 0,
                     };

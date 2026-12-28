@@ -56,6 +56,46 @@ with log.action("Check results"):
 
 The terminal shows `❯ 01` while the action runs and a muted `○ 02` for a known next action when space permits. The preview never increments the counter. Normal exit leaves `✓ 01`. An exception or keyboard interrupt leaves `× 01` and propagates. A check means the action returned normally, regardless of the scores it reported. Keep one action open per console and close its progress or experiment before exiting it. Redirected output retains plain numbered headings and reports failures. Saved logs record both the heading and outcome without cursor movement or preview rows.
 
+## Interactive questions
+
+Available since 1.5.0. Run [the example](../examples/questions.py) with `python examples/questions.py`.
+
+![A live step asks for a name, a split, a set of checks and confirmation](../assets/readme/questions.gif)
+
+SilanTUI uses a moving highlight on the active question or experiment heading. An idle tick updates just the heading. The highlight stops on completion and stays out of transcripts. Set `SILANTUI_MOTION=off` to disable the highlight. The elapsed clock and progress counters still update.
+
+Framed tables expand by default. Pass `expand=False` for a compact table. Logger output reserves the same outer columns for a table, dialog, panel or progress track. A nested table uses the space inside its parent panel without adding another logger margin. The first and last columns of expanded reports align with the outside edges unless you specify a justification.
+
+Call questions in order on the controlling thread. Each call returns an answer before the next line runs. Other workers keep running. A dialog uses the same width and margins as the live view. It temporarily takes over the experiment shortcuts and restores the latest progress or experiment frame on exit. Use one console and one question at a time.
+
+```python
+from silantui import ModernLogger
+
+log = ModernLogger("evaluation", persist=False)
+with log.action("Review settings"):
+    name = log.ask("Run name", default="baseline")
+    split = log.select("Choose a split", ["Validation", "Holdout"], default="Validation")
+    checks = log.multiselect(
+        "Choose checks", ["Missing", "Duplicate", "Range"],
+        default=["Missing"], min_selected=1, max_selected=2,
+    )
+    approved = log.confirm("Start evaluation?", default=False,
+                           hint=f"{name} / {split} / {len(checks)} checks")
+if approved:
+    log.step("Start evaluation")
+```
+
+| Method | Keys | Python result |
+| --- | --- | --- |
+| `ask` | Type or paste, edit with arrows, Home, End and Backspace. Enter accepts the line or default. | `str` |
+| `select` | ↑ ↓ move, Enter accepts. Home and End jump to the first or last item. | One label |
+| `multiselect` | ↑ ↓ move, Space toggles, Enter validates the limits. | Labels in display order |
+| `confirm` | Y or N answers immediately. Arrows switch focus and Enter accepts it. Initial focus is No unless overridden. | `bool` |
+
+Use distinct, nonempty labels. All methods accept an optional `hint`. By default a multiselect requires one or more choices. Use `min_selected=0, default=[]` to allow an empty result in unattended runs.
+
+Esc and Ctrl+C raise `KeyboardInterrupt`. Redirected input or output uses an explicit default immediately, or raises `EOFError` if none was supplied. The logger displays a short receipt in the terminal. It does not write questions or answers to the saved transcript or checkpoint. Input is visible on screen. Keep secrets out of the dialog.
+
 ## Live experiments
 
 Live views leave a blank line below the title and above a separate detail table when space permits. Short terminals reclaim those lines for results and paging.

@@ -2,6 +2,7 @@
 use crate::{
     err,
     experiment::{self, Experiment},
+    prompt,
     terminal::{Console, Kw, Table, Text, option},
 };
 use pyo3::{
@@ -12,8 +13,8 @@ use pyo3::{
     types::{PyDict, PyTuple, PyType},
 };
 use silantui::{
-    Level, LogFile, ModernLogger, ProgressGroups, ProgressJournal, ProgressState, ProgressTicker,
-    ProgressUpdate, StreamView,
+    Answer, Level, LogFile, ModernLogger, ProgressGroups, ProgressJournal, ProgressState,
+    ProgressTicker, ProgressUpdate, Question, StreamView,
 };
 use std::{
     collections::HashMap,
@@ -259,6 +260,97 @@ impl Action {
 
 #[pymethods]
 impl Logger {
+    /// Ask a yes/no question. Y or N answers directly. Enter accepts the focus.
+    #[pyo3(signature=(question, *, default=None, hint=""))]
+    fn confirm(
+        slf: &Bound<'_, Self>,
+        question: &str,
+        default: Option<bool>,
+        hint: &str,
+    ) -> PyResult<bool> {
+        let Answer::Confirm(answer) = prompt::run(
+            Self::console(slf)?,
+            Question::confirm(question, default),
+            hint,
+        )?
+        else {
+            unreachable!()
+        };
+        Ok(answer)
+    }
+
+    /// Read a single line. Blank input accepts an explicit default.
+    #[pyo3(signature=(question, *, default=None, hint=""))]
+    fn ask(
+        slf: &Bound<'_, Self>,
+        question: &str,
+        default: Option<String>,
+        hint: &str,
+    ) -> PyResult<String> {
+        let Answer::Text(answer) =
+            prompt::run(Self::console(slf)?, Question::text(question, default), hint)?
+        else {
+            unreachable!()
+        };
+        Ok(answer)
+    }
+
+    /// Choose one label with the arrow keys and Enter.
+    #[pyo3(signature=(question, choices, *, default=None, hint=""))]
+    fn select(
+        slf: &Bound<'_, Self>,
+        question: &str,
+        choices: Vec<String>,
+        default: Option<&str>,
+        hint: &str,
+    ) -> PyResult<String> {
+        let default = default.map(|s| prompt::index(&choices, s)).transpose()?;
+        let Answer::Selected(i) = prompt::run(
+            Self::console(slf)?,
+            Question::select(question, choices.clone(), default),
+            hint,
+        )?
+        else {
+            unreachable!()
+        };
+        Ok(choices[i].clone())
+    }
+
+    /// Toggle labels with Space and return the selected labels in display order.
+    #[pyo3(signature=(question, choices, *, default=None, min_selected=1, max_selected=None, hint=""))]
+    fn multiselect(
+        slf: &Bound<'_, Self>,
+        question: &str,
+        choices: Vec<String>,
+        default: Option<Vec<String>>,
+        min_selected: usize,
+        max_selected: Option<usize>,
+        hint: &str,
+    ) -> PyResult<Vec<String>> {
+        let default = default
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|s| prompt::index(&choices, s))
+                    .collect::<PyResult<Vec<_>>>()
+            })
+            .transpose()?;
+        let Answer::Multiple(indices) = prompt::run(
+            Self::console(slf)?,
+            Question::multiselect(
+                question,
+                choices.clone(),
+                default,
+                min_selected,
+                max_selected,
+            ),
+            hint,
+        )?
+        else {
+            unreachable!()
+        };
+        Ok(indices.into_iter().map(|i| choices[i].clone()).collect())
+    }
     // The Python subclass owns the console. This keeps both the instance's
     // type edge and a custom stream's back references visible to CPython.
     #[getter]
@@ -424,7 +516,7 @@ impl Logger {
         let py = slf.py();
         let console = Self::console(slf)?;
         let console = console.borrow();
-        let text = console.format(py, args, kwargs)?;
+        let text = console.format(py, args, kwargs, true)?;
         if let Some(file) = &slf.borrow().core()?.file {
             file.transcript(&text)?;
         }

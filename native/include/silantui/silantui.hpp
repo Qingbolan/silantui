@@ -21,6 +21,18 @@ template <class T> T *require(T *p) {
     throw std::runtime_error(silantui_last_error());
   return p;
 }
+inline std::vector<const char *> labels(const std::vector<std::string> &choices) {
+  std::vector<const char *> names;
+  for (const auto &choice : choices)
+    names.push_back(choice.c_str());
+  return names;
+}
+inline size_t index(const std::vector<std::string> &choices, const std::string &name) {
+  for (size_t i = 0; i < choices.size(); ++i)
+    if (choices[i] == name)
+      return i;
+  throw std::invalid_argument("Default is not a choice");
+}
 inline size_t count(size_t n) {
   if (n == SIZE_MAX)
     throw std::runtime_error(silantui_last_error());
@@ -229,6 +241,46 @@ public:
   }
   void stage(const std::string &message) const {
     detail::check(silantui_stage(get(), message.c_str()));
+  }
+  bool confirm(const std::string &question, std::optional<bool> initial = std::nullopt,
+               const std::string &hint = "") const {
+    const auto result = silantui_confirm(get(), question.c_str(), initial ? int(*initial) : -1,
+                                          hint.c_str());
+    if (result < 0)
+      detail::check(result);
+    return result == 1;
+  }
+  std::string ask(const std::string &question, std::optional<std::string> initial = std::nullopt,
+                  const std::string &hint = "") const {
+    return detail::require(silantui_ask(get(), question.c_str(),
+                                         initial ? initial->c_str() : nullptr, hint.c_str()));
+  }
+  std::string select(const std::string &question, const std::vector<std::string> &choices,
+                     const std::optional<std::string> &initial = std::nullopt,
+                     const std::string &hint = "") const {
+    const auto labels = detail::labels(choices);
+    const size_t index = initial ? detail::index(choices, *initial) : SIZE_MAX;
+    return choices.at(detail::count(silantui_select(get(), question.c_str(), labels.data(),
+                                                     labels.size(), index, hint.c_str())));
+  }
+  std::vector<std::string> multiselect(
+      const std::string &question, const std::vector<std::string> &choices,
+      const std::optional<std::vector<std::string>> &initial = std::nullopt,
+      size_t minimum = 1, size_t maximum = SIZE_MAX, const std::string &hint = "") const {
+    const auto labels = detail::labels(choices);
+    std::vector<size_t> defaults, out(labels.size());
+    if (initial)
+      for (const auto &name : *initial)
+        defaults.push_back(detail::index(choices, name));
+    const size_t empty = 0;
+    const auto *values = initial && defaults.empty() ? &empty : defaults.data();
+    const auto count = detail::count(silantui_multiselect(
+        get(), question.c_str(), labels.data(), labels.size(), initial ? values : nullptr,
+        defaults.size(), minimum, maximum, hint.c_str(), out.data()));
+    std::vector<std::string> result;
+    for (size_t i = 0; i < count; ++i)
+      result.push_back(choices.at(out[i]));
+    return result;
   }
   void chapter(const std::string &message) const {
     detail::check(silantui_chapter(get(), message.c_str()));
